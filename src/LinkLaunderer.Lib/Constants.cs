@@ -15,6 +15,8 @@
             internal const string WwwMatching = "WwwMatching";
             internal const string DomainReplacements = "DomainReplacements";
             internal const string AllowedParameters = "AllowedParameters";
+            internal const string ShowShareDialog = "ShowShareDialog";
+            internal const string CopyToClipboard = "CopyToClipboard";
         }
     }
 }

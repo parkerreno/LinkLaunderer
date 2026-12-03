@@ -4,6 +4,7 @@
     using Android.Content;
     using Android.Content.PM;
     using Android.OS;
+    using Android.Widget;
     using LinkLaunderer.Lib;
 
     [Activity(
@@ -40,13 +41,25 @@
 
         private async Task HandleSharedText(string sharedText)
         {
-            using (LinkProcessor linkProcessor = new LinkProcessor(LinkProcessorOptions.LoadFromPreferences()))
+            LinkProcessorOptions options = LinkProcessorOptions.LoadFromPreferences();
+
+            using (LinkProcessor linkProcessor = new LinkProcessor(options))
             {
                 Uri newUrl = await linkProcessor.Process(sharedText).ConfigureAwait(true);
-                await Share.Default.RequestAsync(new ShareTextRequest
+                string launderedLink = newUrl.ToString();
+
+                if (options.CopyToClipboard)
                 {
-                    Text = newUrl.ToString(),
-                }).ConfigureAwait(true);
+                    await Clipboard.Default.SetTextAsync(launderedLink).ConfigureAwait(true);
+                }
+
+                if (options.ShowShareDialog)
+                {
+                    await Share.Default.RequestAsync(new ShareTextRequest
+                    {
+                        Text = launderedLink,
+                    }).ConfigureAwait(true);
+                }
 
                 this.Finish();
             }

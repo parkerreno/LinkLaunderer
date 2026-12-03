@@ -37,6 +37,18 @@ namespace LinkLaunderer.Lib
         public required ObservableCollection<string> AllowedParameters { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the share dialog is shown after a shared link is laundered.
+        /// </summary>
+        /// <remarks>When disabled, the laundered link is not offered to other apps through the share
+        /// sheet. Enable <see cref="CopyToClipboard"/> or the link will only be shown in a brief toast.</remarks>
+        public bool ShowShareDialog { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the laundered link is automatically copied to the clipboard.
+        /// </summary>
+        public bool CopyToClipboard { get; set; }
+
+        /// <summary>
         /// Saves the current configuration settings to application preferences.
         /// </summary>
         public void SaveToPreferences()
@@ -46,6 +58,8 @@ namespace LinkLaunderer.Lib
             Preferences.Set(Constants.Preferences.WwwMatching, this.IncludeWwwInDomainMatching);
             Preferences.Set(Constants.Preferences.DomainReplacements, JsonSerializer.Serialize(this.DomainReplacements));
             Preferences.Set(Constants.Preferences.AllowedParameters, JsonSerializer.Serialize(this.AllowedParameters));
+            Preferences.Set(Constants.Preferences.ShowShareDialog, this.ShowShareDialog);
+            Preferences.Set(Constants.Preferences.CopyToClipboard, this.CopyToClipboard);
         }
 
         /// <summary>
@@ -60,6 +74,8 @@ namespace LinkLaunderer.Lib
             bool removeParams = Preferences.Get(Constants.Preferences.RemoveQueryParameters, true);
             bool wwwMatching = Preferences.Get(Constants.Preferences.WwwMatching, true);
             bool replaceDomains = Preferences.Get(Constants.Preferences.ReplaceDomains, true);
+            bool showShareDialog = Preferences.Get(Constants.Preferences.ShowShareDialog, true);
+            bool copyToClipboard = Preferences.Get(Constants.Preferences.CopyToClipboard, false);
 
             if (Preferences.ContainsKey(Constants.Preferences.DomainReplacements))
             {
@@ -80,6 +96,8 @@ namespace LinkLaunderer.Lib
             options.RemoveQueryParameters = removeParams;
             options.IncludeWwwInDomainMatching = wwwMatching;
             options.ReplaceDomains = replaceDomains;
+            options.ShowShareDialog = showShareDialog;
+            options.CopyToClipboard = copyToClipboard;
 
             return options;
         }
@@ -109,6 +127,8 @@ namespace LinkLaunderer.Lib
                     "v",
                 },
                 RemoveQueryParameters = true,
+                ShowShareDialog = true,
+                CopyToClipboard = false,
             };
         }
     }
