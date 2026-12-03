@@ -36,6 +36,8 @@
             this.WwwHostSetting.IsToggled = this.options.IncludeWwwInDomainMatching;
             this.HostReplacementList.ItemsSource = this.options.DomainReplacements;
             this.AllowedParamsList.ItemsSource = this.options.AllowedParameters;
+            this.ShowShareDialogSetting.IsToggled = this.options.ShowShareDialog;
+            this.CopyToClipboardSetting.IsToggled = this.options.CopyToClipboard;
             this.DetermineHostPreferenceVisibility();
             this.DetermineAllowedParamsVisibility();
         }
@@ -82,6 +84,26 @@
         private void WwwMatch_Toggled(object sender, ToggledEventArgs e)
         {
             this.options.IncludeWwwInDomainMatching = e.Value;
+        }
+
+        /// <summary>
+        /// Handles the toggling of the option to show the share dialog after a shared link is laundered.
+        /// </summary>
+        /// <param name="sender">The source object that raised the event, typically the UI element whose toggle state changed.</param>
+        /// <param name="e">The event data containing the new toggle state.</param>
+        private void ShowShareDialog_Toggled(object sender, ToggledEventArgs e)
+        {
+            this.options.ShowShareDialog = e.Value;
+        }
+
+        /// <summary>
+        /// Handles the toggling of the option to automatically copy laundered links to the clipboard.
+        /// </summary>
+        /// <param name="sender">The source object that raised the event, typically the UI element whose toggle state changed.</param>
+        /// <param name="e">The event data containing the new toggle state.</param>
+        private void CopyToClipboard_Toggled(object sender, ToggledEventArgs e)
+        {
+            this.options.CopyToClipboard = e.Value;
         }
 
         /// <summary>
