@@ -1,39 +1,125 @@
-# This workflow will build a .NET project
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-net
+name: CI
 
-name: .NET
+# Builds and tests on every push/PR to main (CI), and publishes an
+# automatic GitHub pre-release with the Android APK on every push to main (CD).
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ main ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  CONFIGURATION: Release
+  PROJECT: src/LinkLaunderer.App/LinkLaunderer.App.csproj
 
 jobs:
   build:
-
+    name: Build & test
     runs-on: windows-latest
 
     steps:
-    - uses: actions/checkout@v4
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: 10.0.x
-    - name: Install MAUI workloads
-      run: dotnet workload install maui-android maui-tizen maui-ios
-    - name: Restore workloads
-      run: dotnet workload restore
-    - name: Restore dependencies
-      run: dotnet restore
-    - name: Build
-      run: dotnet build --no-restore
-    - name: Test
-      run: dotnet test --no-build --verbosity normal
-    - name: Build Android APK
-      run: dotnet publish src/LinkLaunderer.App/LinkLaunderer.App.csproj -f net10.0-android -c Release
-    - name: Upload APK
-      uses: actions/upload-artifact@v4
-      with:
-        name: android-apk
-        path: src/LinkLaunderer.App/bin/Release/net10.0-android/**/*.apk
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Install MAUI workloads
+        run: dotnet workload install maui-android maui-tizen maui-ios
+
+      - name: Restore workloads
+        run: dotnet workload restore
+
+      - name: Restore dependencies
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --no-restore
+
+      - name: Test
+        run: dotnet test --no-build --verbosity normal
+
+      - name: Compute version
+        id: version
+        shell: pwsh
+        run: |
+          $build = "${{ github.run_number }}"
+          "display=0.0.1-pre.$build" >> $env:GITHUB_OUTPUT
+          "semver=0.0.1-pre.$build" >> $env:GITHUB_OUTPUT
+
+      - name: Build Android APK
+        shell: pwsh
+        run: |
+          dotnet publish $env:PROJECT `
+            -f net10.0-android `
+            -c $env:CONFIGURATION `
+            -p:AndroidPackageFormats=apk `
+            -p:ApplicationDisplayVersion=${{ steps.version.outputs.display }} `
+            -p:ApplicationVersion=${{ github.run_number }}
+          if ($LASTEXITCODE -ne 0) { throw "Android APK build failed" }
+
+      - name: Collect APK
+        shell: pwsh
+        run: |
+          $apks = Get-ChildItem -Path "src/LinkLaunderer.App/bin/$env:CONFIGURATION/net10.0-android" -Recurse -Filter *.apk |
+            Sort-Object LastWriteTime -Descending
+          $apk = $apks | Where-Object { $_.Name -like '*-Signed.apk' } | Select-Object -First 1
+          if (-not $apk) { $apk = $apks | Select-Object -First 1 }
+          if (-not $apk) { throw "No .apk package was produced." }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $dest = "dist/LinkLaunderer_${{ steps.version.outputs.semver }}.apk"
+          Copy-Item $apk.FullName $dest
+          Write-Host "Collected $dest"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-apk
+          path: dist/*.apk
+          if-no-files-found: error
+
+  prerelease:
+    name: Publish pre-release
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download APK
+        uses: actions/download-artifact@v8
+        with:
+          name: android-apk
+          path: dist
+
+      - name: Compute version
+        id: version
+        run: echo "semver=0.0.1-pre.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub pre-release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ steps.version.outputs.semver }}
+          name: v${{ steps.version.outputs.semver }}
+          prerelease: true
+          generate_release_notes: true
+          body: |
+            Automated pre-release from commit ${{ github.sha }}.
+
+            **Packages**
+            - `LinkLaunderer_${{ steps.version.outputs.semver }}.apk`
+
+            > These builds are debug-signed and intended for sideloading. If an update won't install over an older pre-release, uninstall the old version first.
+          files: dist/*.apk
+          fail_on_unmatched_files: true
