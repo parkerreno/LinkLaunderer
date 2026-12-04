@@ -46,10 +46,10 @@ jobs:
         run: dotnet restore
 
       - name: Build
-        run: dotnet build --no-restore
+        run: dotnet build --no-restore --configuration ${{ env.CONFIGURATION }}
 
       - name: Test
-        run: dotnet test --no-build --verbosity normal
+        run: dotnet test --no-build --configuration ${{ env.CONFIGURATION }} --verbosity normal
 
       - name: Compute version
         id: version
