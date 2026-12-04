@@ -2,6 +2,11 @@ name: CI
 
 # Builds and tests on every push/PR to main (CI), and publishes an
 # automatic GitHub pre-release with the Android APK on every push to main (CD).
+#
+# Build and test are separate jobs: the build job compiles the solution and
+# uploads its output, and the test job downloads that output and runs the
+# tests with --no-build. A compilation failure therefore shows up as a failed
+# Build job, while a test failure shows up as a failed Test job.
 
 on:
   push:
@@ -22,10 +27,11 @@ env:
   CONFIGURATION: Release
   PROJECT: src/LinkLaunderer.App/LinkLaunderer.App.csproj
   TEST_PROJECT: src/LinkLaunderer.Test/LinkLaunderer.Test.csproj
+  TEST_RESULTS: TestResults
 
 jobs:
   build:
-    name: Build & test
+    name: Build
     runs-on: windows-latest
 
     steps:
@@ -47,10 +53,103 @@ jobs:
         run: dotnet restore
 
       - name: Build
-        run: dotnet build --configuration ${{ env.CONFIGURATION }}
+        run: dotnet build --configuration ${{ env.CONFIGURATION }} --no-restore
 
-      - name: Test
-        run: dotnet test ${{ env.TEST_PROJECT }} --no-build --configuration ${{ env.CONFIGURATION }} --verbosity normal
+      # Only the projects needed to run the unit tests are uploaded. The
+      # artifact keeps the repository-relative layout so the test job can
+      # unzip it over its checkout.
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-output
+          path: |
+            src/LinkLaunderer.Lib/bin/
+            src/LinkLaunderer.Lib/obj/
+            src/LinkLaunderer.Test/bin/
+            src/LinkLaunderer.Test/obj/
+          if-no-files-found: error
+          retention-days: 1
+
+  test:
+    name: Test
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      checks: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Install MAUI workloads
+        run: dotnet workload install maui-android maui-tizen maui-ios
+
+      - name: Restore workloads
+        run: dotnet workload restore
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: build-output
+
+      # Restores packages only; --no-build below reuses the downloaded output.
+      - name: Restore dependencies
+        run: dotnet restore ${{ env.TEST_PROJECT }}
+
+      - name: Run unit tests
+        run: >
+          dotnet test ${{ env.TEST_PROJECT }}
+          --no-build
+          --configuration ${{ env.CONFIGURATION }}
+          --verbosity normal
+          -- --report-trx --report-trx-filename unit-tests.trx --results-directory ${{ env.TEST_RESULTS }}
+
+      - name: Publish test report
+        uses: dorny/test-reporter@v3
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        with:
+          name: Unit test results
+          path: ${{ env.TEST_RESULTS }}/*.trx
+          reporter: dotnet-trx
+          fail-on-error: false
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: test-results
+          path: ${{ env.TEST_RESULTS }}/*.trx
+          if-no-files-found: warn
+
+  android:
+    name: Build Android APK
+    needs: build
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Install MAUI workloads
+        run: dotnet workload install maui-android maui-tizen maui-ios
+
+      - name: Restore workloads
+        run: dotnet workload restore
+
+      - name: Restore dependencies
+        run: dotnet restore
 
       - name: Compute version
         id: version
@@ -93,7 +192,7 @@ jobs:
 
   prerelease:
     name: Publish pre-release
-    needs: build
+    needs: [ test, android ]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
