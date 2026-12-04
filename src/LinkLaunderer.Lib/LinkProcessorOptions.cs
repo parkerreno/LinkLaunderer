@@ -128,9 +128,8 @@ namespace LinkLaunderer.Lib
                 IncludeWwwInDomainMatching = true,
                 DomainReplacements = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { "x.com", "xcancel.com" },
-                    { "twitter.com", "xcancel.com" },
-                    { "tiktok.com", "sticktock.com" },
+                    { "x.com", "nitter.space" },
+                    { "twitter.com", "nitter.space" },
                 },
                 AllowedParameters = new ObservableCollection<string>()
                 {

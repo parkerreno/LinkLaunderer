@@ -65,7 +65,9 @@ namespace LinkLaunderer.Test
         public async Task TikTok_FullWithQueryParams_WithReplacement()
         {
             string url = "https://www.tiktok.com/@shophikikomori/video/7550414052816604429?_r=1&_t=ZT-90sHupOVCc1";
-            LinkProcessor processor = new LinkLaunderer.Lib.LinkProcessor();
+            LinkProcessorOptions options = LinkProcessorOptions.DefaultOptions();
+            options.DomainReplacements["tiktok.com"] = "sticktock.com";
+            LinkProcessor processor = new LinkLaunderer.Lib.LinkProcessor(options);
             Uri result = await processor.Process(url);
 
             Assert.IsNotNull(result);
@@ -80,12 +82,31 @@ namespace LinkLaunderer.Test
         public async Task TikTok_ShortLink_WithReplacement()
         {
             string url = "https://www.tiktok.com/t/ZP8DFHpxu/";
-            LinkProcessor processor = new LinkLaunderer.Lib.LinkProcessor();
+            LinkProcessorOptions options = LinkProcessorOptions.DefaultOptions();
+            options.DomainReplacements["tiktok.com"] = "sticktock.com";
+            LinkProcessor processor = new LinkLaunderer.Lib.LinkProcessor(options);
             Uri result = await processor.Process(url);
 
             Assert.IsNotNull(result);
             Assert.AreEqual("sticktock.com", result.Host, "Host should remain unchanged");
             Assert.AreEqual("https://sticktock.com/@/video/7558813645413600525", result.ToString(), "Output url does not match expected value");
+        }
+
+        /// <summary>
+        /// Verifies that X and Twitter links are replaced with the nitter.space host while preserving the path.
+        /// </summary>
+        /// <param name="url">The X or Twitter URL to process.</param>
+        [TestMethod]
+        [DataRow("https://x.com/MishaalRahman/status/2115135649875669489")]
+        [DataRow("https://twitter.com/MishaalRahman/status/2115135649875669489")]
+        public async Task XAndTwitter_DefaultOptions_ReplacedWithNitterSpace(string url)
+        {
+            LinkProcessor processor = new LinkLaunderer.Lib.LinkProcessor();
+            Uri result = await processor.Process(url);
+
+            Assert.IsNotNull(result);
+            Assert.AreEqual("nitter.space", result.Host, "Host should be replaced with nitter.space");
+            Assert.AreEqual("https://nitter.space/MishaalRahman/status/2115135649875669489", result.ToString(), "Output url does not match expected value");
         }
 
         /// <summary>
