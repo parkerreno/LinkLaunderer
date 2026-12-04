@@ -14,23 +14,24 @@
         public MainPage()
         {
             this.InitializeComponent();
-            this.LoadPreferences();
+            this.options = LinkProcessorOptions.LoadFromPreferences();
+            this.ApplyPreferencesToUI();
         }
 
         /// <inheritdoc/>
         protected override void OnAppearing()
         {
             base.OnAppearing();
-            this.LoadPreferences();
+            this.options = LinkProcessorOptions.LoadFromPreferences();
+            this.ApplyPreferencesToUI();
         }
 
         /// <summary>
-        /// Handles loading preferences from persistent storage and updating the UI elements to reflect the current settings.
+        /// Updates the UI elements to reflect the current settings.
         /// </summary>
-        private void LoadPreferences()
+        private void ApplyPreferencesToUI()
         {
             // Yes all of this should be MVVM bindings, but this is a MVP.  Might consider in future.
-            this.options = LinkProcessorOptions.LoadFromPreferences();
             this.RemoveQueryParametersSetting.IsToggled = this.options.RemoveQueryParameters;
             this.DeshortYoutubeLinksSetting.IsToggled = this.options.DeshortYoutubeLinks;
             this.ReplaceLinkHostsSetting.IsToggled = this.options.ReplaceDomains;
@@ -58,7 +59,7 @@
         /// </summary>
         /// <param name="sender">The source object that raised the event, typically the UI element whose toggle state changed.</param>
         /// <param name="e">An object containing the event data, including the new toggle state.</param>
-        private void RemoveQuery_Toggled(object sender, ToggledEventArgs e)
+        private void RemoveQuery_Toggled(object? sender, ToggledEventArgs e)
         {
             this.options.RemoveQueryParameters = e.Value;
             this.DetermineAllowedParamsVisibility();
@@ -69,7 +70,7 @@
         /// </summary>
         /// <param name="sender">The source object that raised the event, typically the UI element whose toggle state changed.</param>
         /// <param name="e">An object containing the event data, including the new toggle state.</param>
-        private void DeshortYoutubeLinks_Toggled(object sender, ToggledEventArgs e)
+        private void DeshortYoutubeLinks_Toggled(object? sender, ToggledEventArgs e)
         {
             this.options.DeshortYoutubeLinks = e.Value;
         }
@@ -80,7 +81,7 @@
         /// </summary>
         /// <param name="sender">The source of the event, typically the control that triggered the toggle action.</param>
         /// <param name="e">The event data containing the new toggle state.</param>
-        private void HostReplacement_Toggled(object sender, ToggledEventArgs e)
+        private void HostReplacement_Toggled(object? sender, ToggledEventArgs e)
         {
             this.options.ReplaceDomains = e.Value;
             this.DetermineHostPreferenceVisibility();
@@ -92,7 +93,7 @@
         /// </summary>
         /// <param name="sender">The source of the event, typically the UI element that was toggled.</param>
         /// <param name="e">The event data containing the new toggle state.</param>
-        private void WwwMatch_Toggled(object sender, ToggledEventArgs e)
+        private void WwwMatch_Toggled(object? sender, ToggledEventArgs e)
         {
             this.options.IncludeWwwInDomainMatching = e.Value;
         }
@@ -102,7 +103,7 @@
         /// </summary>
         /// <param name="sender">The source object that raised the event, typically the UI element whose toggle state changed.</param>
         /// <param name="e">The event data containing the new toggle state.</param>
-        private void ShowShareDialog_Toggled(object sender, ToggledEventArgs e)
+        private void ShowShareDialog_Toggled(object? sender, ToggledEventArgs e)
         {
             this.options.ShowShareDialog = e.Value;
         }
@@ -112,7 +113,7 @@
         /// </summary>
         /// <param name="sender">The source object that raised the event, typically the UI element whose toggle state changed.</param>
         /// <param name="e">The event data containing the new toggle state.</param>
-        private void CopyToClipboard_Toggled(object sender, ToggledEventArgs e)
+        private void CopyToClipboard_Toggled(object? sender, ToggledEventArgs e)
         {
             this.options.CopyToClipboard = e.Value;
         }
@@ -168,7 +169,7 @@
         /// </summary>
         /// <param name="sender">The source of the event, typically the About button that was clicked.</param>
         /// <param name="e">An EventArgs instance containing event data associated with the click event.</param>
-        private async void OnAboutClicked(object sender, EventArgs e)
+        private async void OnAboutClicked(object? sender, EventArgs e)
         {
             string settingsJson = "https://github.com/parkerreno/linklaunderer";
             bool copy = await this.DisplayAlertAsync(
@@ -189,7 +190,7 @@
         /// </summary>
         /// <param name="sender">The source of the event, typically the print button that was clicked.</param>
         /// <param name="e">An EventArgs instance containing event data associated with the click event.</param>
-        private async void OnPrintClicked(object sender, EventArgs e)
+        private async void OnPrintClicked(object? sender, EventArgs e)
         {
             string settingsJson = JsonSerializer.Serialize(this.options, new JsonSerializerOptions { WriteIndented = true });
             bool copy = await this.DisplayAlertAsync(
@@ -212,7 +213,7 @@
         /// saved to preferences. This action cannot be undone.</remarks>
         /// <param name="sender">The source of the event, typically the reset button control.</param>
         /// <param name="e">An EventArgs instance containing event data.</param>
-        private async void OnResetClicked(object sender, EventArgs e)
+        private async void OnResetClicked(object? sender, EventArgs e)
         {
             bool reset = await this.DisplayAlertAsync(
                 title: "Reset Settings",
@@ -224,7 +225,7 @@
             {
                 this.options = LinkProcessorOptions.DefaultOptions();
                 this.options.SaveToPreferences();
-                this.LoadPreferences();
+                this.ApplyPreferencesToUI();
             }
         }
 
@@ -237,7 +238,7 @@
         /// <param name="sender">The source of the event, expected to be a Button whose BindingContext contains the key of the host
         /// replacement to remove.</param>
         /// <param name="e">An EventArgs instance that contains the event data.</param>
-        private void OnDeleteHostReplacementClicked(object sender, EventArgs e)
+        private void OnDeleteHostReplacementClicked(object? sender, EventArgs e)
         {
             Button? buttonSender = sender as Button;
             if (buttonSender != null)
@@ -261,7 +262,7 @@
         /// </summary>
         /// <param name="sender">The source of the event, typically the UI element that was clicked.</param>
         /// <param name="e">An EventArgs instance containing event data.</param>
-        private async void AddReplacementClicked(object sender, EventArgs e)
+        private async void AddReplacementClicked(object? sender, EventArgs e)
         {
             string host = await this.DisplayPromptAsync(
                 title: "Host Name",
@@ -305,7 +306,7 @@
         /// parameters list if it is not already present and is not empty or whitespace.</remarks>
         /// <param name="sender">The source of the event, typically the UI element that was interacted with.</param>
         /// <param name="e">An EventArgs instance containing event data.</param>
-        private async void AddParamClicked(object sender, EventArgs e)
+        private async void AddParamClicked(object? sender, EventArgs e)
         {
             string param = await this.DisplayPromptAsync(
                 title: "Allowed Parameter",
@@ -327,7 +328,7 @@
         /// </summary>
         /// <param name="sender">The source of the event, expected to be a Button whose BindingContext contains the parameter key to remove.</param>
         /// <param name="e">An EventArgs instance containing event data.</param>
-        private void OnDeleteParamClicked(object sender, EventArgs e)
+        private void OnDeleteParamClicked(object? sender, EventArgs e)
         {
             Button? buttonSender = sender as Button;
             if (buttonSender != null)
