@@ -21,11 +21,6 @@
     </ContentPage.ToolbarItems>
 
     <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-
         <ScrollView>
             <VerticalStackLayout
                 Padding="16,8,16,24"
@@ -234,21 +229,6 @@
                 </VerticalStackLayout>
             </VerticalStackLayout>
         </ScrollView>
-
-        <Grid
-            Grid.Row="1"
-            Padding="16,8,16,16">
-            <Button
-                x:Name="SaveButton"
-                Text="Save changes"
-                SemanticProperties.Hint="Saves changes to preferences"
-                Clicked="OnSaveClicked"
-                HeightRequest="52"
-                CornerRadius="26"
-                FontFamily="OpenSansSemibold"
-                FontSize="15"
-                HorizontalOptions="Fill" />
-        </Grid>
     </Grid>
 
 </ContentPage>

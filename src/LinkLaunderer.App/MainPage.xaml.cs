@@ -8,6 +8,18 @@
         LinkProcessorOptions options;
 
         /// <summary>
+        /// True while <see cref="ApplyPreferencesToUI"/> is pushing values into the controls, so the
+        /// resulting change events do not write the values straight back to preferences.
+        /// </summary>
+        private bool isApplyingPreferences;
+
+        /// <summary>
+        /// Set when a change happens while <see cref="ApplyPreferencesToUI"/> is running. The save is
+        /// flushed once the controls finish loading rather than being dropped.
+        /// </summary>
+        private bool savePending;
+
+        /// <summary>
         /// Initializes a new instance of the MainPage class and loads user preferences.
         /// </summary>
         public MainPage()
@@ -30,26 +42,49 @@
         /// </summary>
         private void ApplyPreferencesToUI()
         {
-            // Yes all of this should be MVVM bindings, but this is a MVP.  Might consider in future.
-            this.RemoveQueryParametersSetting.IsToggled = this.options.RemoveQueryParameters;
-            this.DeshortYoutubeLinksSetting.IsToggled = this.options.DeshortYoutubeLinks;
-            this.ReplaceLinkHostsSetting.IsToggled = this.options.ReplaceDomains;
-            this.WwwHostSetting.IsToggled = this.options.IncludeWwwInDomainMatching;
-            this.RefreshHostReplacementList();
-            BindableLayout.SetItemsSource(this.AllowedParamsList, this.options.AllowedParameters);
-            this.ShowShareDialogSetting.IsToggled = this.options.ShowShareDialog;
-            this.CopyToClipboardSetting.IsToggled = this.options.CopyToClipboard;
-            this.DetermineHostPreferenceVisibility();
-            this.DetermineAllowedParamsVisibility();
+            this.isApplyingPreferences = true;
+
+            try
+            {
+                // Yes all of this should be MVVM bindings, but this is a MVP.  Might consider in future.
+                this.RemoveQueryParametersSetting.IsToggled = this.options.RemoveQueryParameters;
+                this.DeshortYoutubeLinksSetting.IsToggled = this.options.DeshortYoutubeLinks;
+                this.ReplaceLinkHostsSetting.IsToggled = this.options.ReplaceDomains;
+                this.WwwHostSetting.IsToggled = this.options.IncludeWwwInDomainMatching;
+                this.RefreshHostReplacementList();
+                BindableLayout.SetItemsSource(this.AllowedParamsList, this.options.AllowedParameters);
+                this.ShowShareDialogSetting.IsToggled = this.options.ShowShareDialog;
+                this.CopyToClipboardSetting.IsToggled = this.options.CopyToClipboard;
+                this.DetermineHostPreferenceVisibility();
+                this.DetermineAllowedParamsVisibility();
+            }
+            finally
+            {
+                this.isApplyingPreferences = false;
+            }
+
+            // The values assigned above came from preferences, so the change events they raised only
+            // queued a save. Persisting once here keeps the two in sync with a single write, and still
+            // saves if a handler changed something during the load.
+            if (this.savePending)
+            {
+                this.options.SaveToPreferences();
+                this.savePending = false;
+            }
         }
 
         /// <summary>
-        /// Handles the save action by persisting the current options to user preferences.
+        /// Persists the current options to user preferences. Every settings change saves immediately;
+        /// a save requested while the controls are being populated is deferred until they are done.
         /// </summary>
-        /// <param name="sender">The source of the event, typically the control that initiated the save action.</param>
-        /// <param name="e">An EventArgs instance containing event data.</param>
-        private void OnSaveClicked(object? sender, EventArgs e)
+        private void SaveOptions()
         {
+            if (this.isApplyingPreferences)
+            {
+                this.savePending = true;
+                return;
+            }
+
             this.options.SaveToPreferences();
         }
 
@@ -61,6 +96,7 @@
         private void RemoveQuery_Toggled(object? sender, ToggledEventArgs e)
         {
             this.options.RemoveQueryParameters = e.Value;
+            this.SaveOptions();
             this.DetermineAllowedParamsVisibility();
         }
 
@@ -72,6 +108,7 @@
         private void DeshortYoutubeLinks_Toggled(object? sender, ToggledEventArgs e)
         {
             this.options.DeshortYoutubeLinks = e.Value;
+            this.SaveOptions();
         }
 
         /// <summary>
@@ -83,6 +120,7 @@
         private void HostReplacement_Toggled(object? sender, ToggledEventArgs e)
         {
             this.options.ReplaceDomains = e.Value;
+            this.SaveOptions();
             this.DetermineHostPreferenceVisibility();
         }
 
@@ -95,6 +133,7 @@
         private void WwwMatch_Toggled(object? sender, ToggledEventArgs e)
         {
             this.options.IncludeWwwInDomainMatching = e.Value;
+            this.SaveOptions();
         }
 
         /// <summary>
@@ -105,6 +144,7 @@
         private void ShowShareDialog_Toggled(object? sender, ToggledEventArgs e)
         {
             this.options.ShowShareDialog = e.Value;
+            this.SaveOptions();
         }
 
         /// <summary>
@@ -115,6 +155,7 @@
         private void CopyToClipboard_Toggled(object? sender, ToggledEventArgs e)
         {
             this.options.CopyToClipboard = e.Value;
+            this.SaveOptions();
         }
 
         /// <summary>
@@ -243,6 +284,7 @@
                 if (key != null)
                 {
                     this.options.DomainReplacements.Remove(key);
+                    this.SaveOptions();
                     this.RefreshHostReplacementList();
                 }
             }
@@ -285,6 +327,7 @@
             }
 
             this.options.DomainReplacements[host] = replacement;
+            this.SaveOptions();
             this.RefreshHostReplacementList();
         }
 
@@ -318,6 +361,7 @@
             if (!this.options.AllowedParameters.Contains(param))
             {
                 this.options.AllowedParameters.Add(param);
+                this.SaveOptions();
             }
         }
 
@@ -336,6 +380,7 @@
                 if (key != null)
                 {
                     this.options.AllowedParameters.Remove(key);
+                    this.SaveOptions();
                 }
             }
         }
