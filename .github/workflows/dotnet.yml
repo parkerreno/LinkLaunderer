@@ -7,6 +7,9 @@ name: CI
 # uploads its output, and the test job downloads that output and runs the
 # tests with --no-build. A compilation failure therefore shows up as a failed
 # Build job, while a test failure shows up as a failed Test job.
+#
+# The Android job signs its APK with a keystore stored in repository secrets,
+# so every release is signed with the same key and can install over the last.
 
 on:
   push:
@@ -168,15 +171,46 @@ jobs:
           "display=0.0.1-pre.$build" >> $env:GITHUB_OUTPUT
           "semver=0.0.1-pre.$build" >> $env:GITHUB_OUTPUT
 
+      # The signing keystore lives in repository secrets as base64. Every build
+      # is signed with it, so each release can install over the previous one.
+      # A missing or undecodable keystore fails the job instead of falling back
+      # to the runner's throwaway debug key.
+      - name: Decode keystore
+        shell: pwsh
+        run: |
+          if ('${{ secrets.ANDROID_KEYSTORE }}' -eq '') {
+            throw "ANDROID_KEYSTORE secret is not configured."
+          }
+          echo "${{ secrets.ANDROID_KEYSTORE }}" | Out-File -Encoding ascii -FilePath linklaunderer.keystore.b64
+          certutil -decode linklaunderer.keystore.b64 linklaunderer.keystore
+          if ($LASTEXITCODE -ne 0) { throw "Failed to decode ANDROID_KEYSTORE." }
+
       - name: Build Android APK
         shell: pwsh
         run: |
-          dotnet publish $env:PROJECT `
-            -f net11.0-android `
-            -c $env:CONFIGURATION `
-            -p:AndroidPackageFormats=apk `
-            -p:ApplicationDisplayVersion=${{ steps.version.outputs.display }} `
-            -p:ApplicationVersion=${{ github.run_number }}
+          if ('${{ secrets.ANDROID_KEY_ALIAS }}' -eq '' -or
+              '${{ secrets.ANDROID_KEY_PASSWORD }}' -eq '' -or
+              '${{ secrets.ANDROID_KEYSTORE_PASSWORD }}' -eq '') {
+            throw "ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD and ANDROID_KEYSTORE_PASSWORD must be configured."
+          }
+          # AndroidKeyStore plus AndroidSigningKeyStore is what makes MSBuild
+          # use the custom key; AndroidSigningStore on its own is ignored.
+          # The path must be absolute, because relative paths resolve against
+          # the project directory rather than the repository root.
+          $publishArgs = @(
+            'publish', $env:PROJECT,
+            '-f', 'net11.0-android',
+            '-c', $env:CONFIGURATION,
+            '-p:AndroidPackageFormats=apk',
+            '-p:ApplicationDisplayVersion=${{ steps.version.outputs.display }}',
+            '-p:ApplicationVersion=${{ github.run_number }}',
+            '-p:AndroidKeyStore=true',
+            "-p:AndroidSigningKeyStore=$env:GITHUB_WORKSPACE\linklaunderer.keystore",
+            '-p:AndroidSigningKeyAlias=${{ secrets.ANDROID_KEY_ALIAS }}',
+            '-p:AndroidSigningKeyPass=${{ secrets.ANDROID_KEY_PASSWORD }}',
+            '-p:AndroidSigningStorePass=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}'
+          )
+          dotnet @publishArgs
           if ($LASTEXITCODE -ne 0) { throw "Android APK build failed" }
 
       - name: Collect APK
@@ -185,12 +219,17 @@ jobs:
           $apks = Get-ChildItem -Path "src/LinkLaunderer.App/bin/$env:CONFIGURATION/net11.0-android" -Recurse -Filter *.apk |
             Sort-Object LastWriteTime -Descending
           $apk = $apks | Where-Object { $_.Name -like '*-Signed.apk' } | Select-Object -First 1
-          if (-not $apk) { $apk = $apks | Select-Object -First 1 }
-          if (-not $apk) { throw "No .apk package was produced." }
+          if (-not $apk) { throw "No signed .apk package was produced." }
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $dest = "dist/LinkLaunderer_${{ steps.version.outputs.semver }}.apk"
           Copy-Item $apk.FullName $dest
           Write-Host "Collected $dest"
+
+      - name: Remove keystore
+        if: ${{ always() }}
+        shell: pwsh
+        run: |
+          Remove-Item linklaunderer.keystore, linklaunderer.keystore.b64 -Force -ErrorAction SilentlyContinue
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
@@ -231,6 +270,6 @@ jobs:
             **Packages**
             - `LinkLaunderer_${{ steps.version.outputs.semver }}.apk`
 
-            > These builds are debug-signed and intended for sideloading. If an update won't install over an older pre-release, uninstall the old version first.
+            > These builds are intended for sideloading and are signed with the project's persistent CI keystore, so they install over earlier pre-releases.
           files: dist/*.apk
           fail_on_unmatched_files: true
