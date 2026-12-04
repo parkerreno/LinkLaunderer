@@ -14,6 +14,8 @@
 		<OutputType>Exe</OutputType>
 		<RootNamespace>LinkLaunderer</RootNamespace>
 		<UseMaui>true</UseMaui>
+		<!-- Android controls and the app theme use Material 3 (Material You) styling. -->
+		<UseMaterial3>true</UseMaterial3>
 		<SingleProject>true</SingleProject>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>

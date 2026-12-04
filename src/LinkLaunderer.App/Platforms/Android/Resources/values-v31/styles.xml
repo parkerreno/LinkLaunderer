@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        Material 3 base theme for Android 12+. Inheriting from the dynamic-color variant makes
+        the activity and native controls use the device's Material You palette. The items below
+        mirror MAUI's own Maui.Material3.Theme.Base definition, which this style replaces.
+    -->
+    <style name="Maui.Material3.Theme.Base" parent="Theme.Material3.DynamicColors.DayNight">
+        <item name="maui_edgetoedge_optout">true</item>
+        <item name="maui_splash">false</item>
+        <item name="bottomNavigationViewStyle">@style/Widget.Material3.BottomNavigationView</item>
+        <item name="materialButtonStyle">@style/MauiMaterialButton</item>
+    </style>
+</resources>
