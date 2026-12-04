@@ -1,7 +1,6 @@
 ﻿namespace LinkLaunderer
 {
     using System.Text.Json;
-    using System.Threading.Tasks;
     using LinkLaunderer.Lib;
 
     public partial class MainPage : ContentPage
@@ -36,8 +35,8 @@
             this.DeshortYoutubeLinksSetting.IsToggled = this.options.DeshortYoutubeLinks;
             this.ReplaceLinkHostsSetting.IsToggled = this.options.ReplaceDomains;
             this.WwwHostSetting.IsToggled = this.options.IncludeWwwInDomainMatching;
-            this.HostReplacementList.ItemsSource = this.options.DomainReplacements;
-            this.AllowedParamsList.ItemsSource = this.options.AllowedParameters;
+            this.RefreshHostReplacementList();
+            BindableLayout.SetItemsSource(this.AllowedParamsList, this.options.AllowedParameters);
             this.ShowShareDialogSetting.IsToggled = this.options.ShowShareDialog;
             this.CopyToClipboardSetting.IsToggled = this.options.CopyToClipboard;
             this.DetermineHostPreferenceVisibility();
@@ -126,19 +125,19 @@
         {
             if (this.options.ReplaceDomains)
             {
-                this.WwwHostSetting.IsVisible = true;
-                this.HostReplacementList.IsVisible = true;
+                this.WwwHostDetails.IsVisible = true;
+                this.HostReplacementCard.IsVisible = true;
 
                 // WaitAll to get these to fade in parallel
-                await Task.WhenAll([this.WwwHostSetting.FadeToAsync(255), this.HostReplacementList.FadeToAsync(255)]);
+                await Task.WhenAll([this.WwwHostDetails.FadeToAsync(255), this.HostReplacementCard.FadeToAsync(255)]);
             }
             else
             {
                 // WaitAll to get these to fade in parallel
-                await Task.WhenAll([this.WwwHostSetting.FadeToAsync(0), this.HostReplacementList.FadeToAsync(0)]);
+                await Task.WhenAll([this.WwwHostDetails.FadeToAsync(0), this.HostReplacementCard.FadeToAsync(0)]);
 
-                this.WwwHostSetting.IsVisible = false;
-                this.HostReplacementList.IsVisible = false;
+                this.WwwHostDetails.IsVisible = false;
+                this.HostReplacementCard.IsVisible = false;
             }
         }
 
@@ -149,17 +148,13 @@
         {
             if (this.options.RemoveQueryParameters)
             {
-                this.AllowedParamsList.IsVisible = true;
-
-                // WaitAll to get these to fade in parallel
-                await Task.WhenAll([this.AllowedParamsList.FadeToAsync(255)]);
+                this.AllowedParamsDetails.IsVisible = true;
+                await this.AllowedParamsDetails.FadeToAsync(255);
             }
             else
             {
-                // WaitAll to get these to fade in parallel
-                await Task.WhenAll([this.AllowedParamsList.FadeToAsync(0)]);
-
-                this.AllowedParamsList.IsVisible = false;
+                await this.AllowedParamsDetails.FadeToAsync(0);
+                this.AllowedParamsDetails.IsVisible = false;
             }
         }
 
@@ -248,10 +243,7 @@
                 if (key != null)
                 {
                     this.options.DomainReplacements.Remove(key);
-
-                    // This is a hack due to not doing proper binding with an observable collection
-                    this.HostReplacementList.ItemsSource = null;
-                    this.HostReplacementList.ItemsSource = this.options.DomainReplacements;
+                    this.RefreshHostReplacementList();
                 }
             }
         }
@@ -293,10 +285,16 @@
             }
 
             this.options.DomainReplacements[host] = replacement;
+            this.RefreshHostReplacementList();
+        }
 
-            // This is a hack due to not doing proper binding with an observable collection
-            this.HostReplacementList.ItemsSource = null;
-            this.HostReplacementList.ItemsSource = this.options.DomainReplacements;
+        /// <summary>
+        /// Rebinds the host replacement rows because the options expose a plain dictionary.
+        /// </summary>
+        private void RefreshHostReplacementList()
+        {
+            BindableLayout.SetItemsSource(this.HostReplacementList, null);
+            BindableLayout.SetItemsSource(this.HostReplacementList, this.options.DomainReplacements);
         }
 
         /// <summary>
