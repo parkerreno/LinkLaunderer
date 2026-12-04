@@ -85,6 +85,12 @@
                 </CollectionView>
 
                 <controls:SettingsItem
+                    x:Name="DeshortYoutubeLinksSetting"
+                    LabelText="Deshort YouTube Links"
+                    DescriptionText="Rewrites youtube.com/shorts links to standard youtube.com/watch links"
+                    Toggled="DeshortYoutubeLinks_Toggled"/>
+
+                <controls:SettingsItem
                     x:Name="ReplaceLinkHostsSetting"
                     LabelText="Replace Link Hosts"
                     DescriptionText="Perform link host replacements"

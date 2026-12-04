@@ -32,6 +32,7 @@
             // Yes all of this should be MVVM bindings, but this is a MVP.  Might consider in future.
             this.options = LinkProcessorOptions.LoadFromPreferences();
             this.RemoveQueryParametersSetting.IsToggled = this.options.RemoveQueryParameters;
+            this.DeshortYoutubeLinksSetting.IsToggled = this.options.DeshortYoutubeLinks;
             this.ReplaceLinkHostsSetting.IsToggled = this.options.ReplaceDomains;
             this.WwwHostSetting.IsToggled = this.options.IncludeWwwInDomainMatching;
             this.HostReplacementList.ItemsSource = this.options.DomainReplacements;
@@ -61,6 +62,16 @@
         {
             this.options.RemoveQueryParameters = e.Value;
             this.DetermineAllowedParamsVisibility();
+        }
+
+        /// <summary>
+        /// Handles the toggling of the option to rewrite YouTube Shorts links as standard watch links.
+        /// </summary>
+        /// <param name="sender">The source object that raised the event, typically the UI element whose toggle state changed.</param>
+        /// <param name="e">An object containing the event data, including the new toggle state.</param>
+        private void DeshortYoutubeLinks_Toggled(object sender, ToggledEventArgs e)
+        {
+            this.options.DeshortYoutubeLinks = e.Value;
         }
 
         /// <summary>

@@ -49,6 +49,13 @@ namespace LinkLaunderer.Lib
         public bool CopyToClipboard { get; set; }
 
         /// <summary>
+        /// Whether YouTube Shorts links should be rewritten to standard watch links.
+        /// </summary>
+        /// <remarks>When enabled, links in the form youtube.com/shorts/{videoId} are rewritten to
+        /// youtube.com/watch?v={videoId}.</remarks>
+        public bool DeshortYoutubeLinks { get; set; } = false;
+
+        /// <summary>
         /// Saves the current configuration settings to application preferences.
         /// </summary>
         public void SaveToPreferences()
@@ -60,6 +67,7 @@ namespace LinkLaunderer.Lib
             Preferences.Set(Constants.Preferences.AllowedParameters, JsonSerializer.Serialize(this.AllowedParameters));
             Preferences.Set(Constants.Preferences.ShowShareDialog, this.ShowShareDialog);
             Preferences.Set(Constants.Preferences.CopyToClipboard, this.CopyToClipboard);
+            Preferences.Set(Constants.Preferences.DeshortYoutubeLinks, this.DeshortYoutubeLinks);
         }
 
         /// <summary>
@@ -76,6 +84,7 @@ namespace LinkLaunderer.Lib
             bool replaceDomains = Preferences.Get(Constants.Preferences.ReplaceDomains, true);
             bool showShareDialog = Preferences.Get(Constants.Preferences.ShowShareDialog, true);
             bool copyToClipboard = Preferences.Get(Constants.Preferences.CopyToClipboard, false);
+            bool deshortYoutubeLinks = Preferences.Get(Constants.Preferences.DeshortYoutubeLinks, false);
 
             if (Preferences.ContainsKey(Constants.Preferences.DomainReplacements))
             {
@@ -98,6 +107,7 @@ namespace LinkLaunderer.Lib
             options.ReplaceDomains = replaceDomains;
             options.ShowShareDialog = showShareDialog;
             options.CopyToClipboard = copyToClipboard;
+            options.DeshortYoutubeLinks = deshortYoutubeLinks;
 
             return options;
         }
@@ -129,6 +139,7 @@ namespace LinkLaunderer.Lib
                 RemoveQueryParameters = true,
                 ShowShareDialog = true,
                 CopyToClipboard = false,
+                DeshortYoutubeLinks = false,
             };
         }
     }

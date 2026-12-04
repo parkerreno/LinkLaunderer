@@ -67,22 +67,21 @@
         {
             ArgumentNullException.ThrowIfNull(uri);
 
-            HttpResponseMessage response = await this.httpClient.GetAsync(uri).ConfigureAwait(true);
-            Uri? redirectedLocation = response.Headers.Location;
+            bool deshortYoutubeLinks = this.options.DeshortYoutubeLinks;
 
-            if (redirectedLocation != null)
+            /* YouTube Shorts links already contain the video id, so no redirect resolution is needed. */
+            string? youtubeVideoId = null;
+            bool hasShortsVideoId = deshortYoutubeLinks
+                && TryGetYoutubeShortVideoId(uri, out youtubeVideoId);
+
+            if (!hasShortsVideoId)
             {
-                if (redirectedLocation.IsAbsoluteUri)
-                {
-                    uri = redirectedLocation;
-                }
-                else
-                {
-                    UriBuilder combinedUriBuilder = new(uri.Host);
-                    combinedUriBuilder.Scheme = uri.Scheme;
-                    combinedUriBuilder.Path = redirectedLocation.ToString();
-                    uri = combinedUriBuilder.Uri;
-                }
+                uri = await this.ResolveRedirects(uri).ConfigureAwait(true);
+            }
+
+            if (deshortYoutubeLinks && youtubeVideoId is null)
+            {
+                TryGetYoutubeShortVideoId(uri, out youtubeVideoId);
             }
 
             UriBuilder newUriBuilder = new();
@@ -129,7 +128,69 @@
                 newUriBuilder.Host = uri.Host;
             }
 
+            if (deshortYoutubeLinks && youtubeVideoId is not null)
+            {
+                newUriBuilder.Path = "/watch";
+                newUriBuilder.Query = $"?v={Uri.EscapeDataString(youtubeVideoId)}";
+            }
+
             return newUriBuilder.Uri;
+        }
+
+        /// <summary>
+        /// Resolves a single HTTP redirect for the specified URI, if one is returned.
+        /// </summary>
+        /// <param name="uri">The URI to request.</param>
+        /// <returns>The redirect target if the response contains one; otherwise, the original URI.</returns>
+        private async Task<Uri> ResolveRedirects(Uri uri)
+        {
+            HttpResponseMessage response = await this.httpClient.GetAsync(uri).ConfigureAwait(true);
+            Uri? redirectedLocation = response.Headers.Location;
+
+            if (redirectedLocation != null)
+            {
+                if (redirectedLocation.IsAbsoluteUri)
+                {
+                    uri = redirectedLocation;
+                }
+                else
+                {
+                    UriBuilder combinedUriBuilder = new(uri.Host);
+                    combinedUriBuilder.Scheme = uri.Scheme;
+                    combinedUriBuilder.Path = redirectedLocation.ToString();
+                    uri = combinedUriBuilder.Uri;
+                }
+            }
+
+            return uri;
+        }
+
+        /// <summary>
+        /// Determines whether the specified URI is a YouTube Shorts link and, if so, retrieves the video identifier.
+        /// </summary>
+        /// <param name="uri">The URI to inspect.</param>
+        /// <param name="videoId">When this method returns true, contains the identifier of the shared video.</param>
+        /// <returns>True if the URI is a YouTube Shorts link; otherwise, false.</returns>
+        private static bool TryGetYoutubeShortVideoId(Uri uri, out string? videoId)
+        {
+            videoId = null;
+
+            bool isYoutubeHost = uri.Host.Equals("youtube.com", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.EndsWith(".youtube.com", StringComparison.OrdinalIgnoreCase);
+
+            if (!isYoutubeHost)
+            {
+                return false;
+            }
+
+            string[] segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length != 2 || !segments[0].Equals("shorts", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            videoId = segments[1];
+            return true;
         }
 
         /// <inheritdoc/>
