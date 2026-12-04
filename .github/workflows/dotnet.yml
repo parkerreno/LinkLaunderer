@@ -62,21 +62,6 @@ jobs:
             global.json
             src/**/*.csproj
 
-      # # Workload packs are large and installing them takes about three minutes
-      # # per run without a cache. The key intentionally ignores the project
-      # # files, because workloads only change with the target frameworks or the
-      # # SDK band; bump the trailing version when editing MAUI_WORKLOADS.
-      # - name: Cache MAUI workloads
-      #   uses: actions/cache@v6
-      #   with:
-      #     path: |
-      #       C:\Program Files\dotnet\packs
-      #       C:\Program Files\dotnet\metadata
-      #       C:\Program Files\dotnet\sdk-manifests
-      #       C:\Program Files\dotnet\template-packs
-      #       C:\Program Files\dotnet\library-packs
-      #     key: maui-workloads-${{ runner.os }}-${{ hashFiles('global.json') }}-v1
-
       - name: Install MAUI workloads
         run: dotnet workload install ${{ env.MAUI_WORKLOADS }}
 
