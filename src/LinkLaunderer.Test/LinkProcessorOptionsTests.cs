@@ -31,5 +31,18 @@
 
             Assert.IsFalse(options.DeshortYoutubeLinks, "DeshortYoutubeLinks should default to false.");
         }
+
+        /// <summary>
+        /// Verifies the default domain replacements map X and Twitter to nitter.space and no longer replace TikTok.
+        /// </summary>
+        [TestMethod]
+        public void DefaultOptions_DomainReplacements_HaveExpectedDefaults()
+        {
+            LinkProcessorOptions options = LinkProcessorOptions.DefaultOptions();
+
+            Assert.AreEqual("nitter.space", options.DomainReplacements["x.com"], "x.com should be replaced with nitter.space.");
+            Assert.AreEqual("nitter.space", options.DomainReplacements["twitter.com"], "twitter.com should be replaced with nitter.space.");
+            Assert.IsFalse(options.DomainReplacements.ContainsKey("tiktok.com"), "The dead sticktock.com replacement should be removed.");
+        }
     }
 }
