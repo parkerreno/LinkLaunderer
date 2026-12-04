@@ -125,13 +125,19 @@
         {
             if (this.options.ReplaceDomains)
             {
-                this.HostReplacementDetails.IsVisible = true;
-                await this.HostReplacementDetails.FadeToAsync(255);
+                this.WwwHostDetails.IsVisible = true;
+                this.HostReplacementCard.IsVisible = true;
+
+                // WaitAll to get these to fade in parallel
+                await Task.WhenAll([this.WwwHostDetails.FadeToAsync(255), this.HostReplacementCard.FadeToAsync(255)]);
             }
             else
             {
-                await this.HostReplacementDetails.FadeToAsync(0);
-                this.HostReplacementDetails.IsVisible = false;
+                // WaitAll to get these to fade in parallel
+                await Task.WhenAll([this.WwwHostDetails.FadeToAsync(0), this.HostReplacementCard.FadeToAsync(0)]);
+
+                this.WwwHostDetails.IsVisible = false;
+                this.HostReplacementCard.IsVisible = false;
             }
         }
 

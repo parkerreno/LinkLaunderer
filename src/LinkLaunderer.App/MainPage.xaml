@@ -37,7 +37,7 @@
                         Text="Link cleanup"
                         Style="{StaticResource SettingsSectionHeader}"/>
 
-                    <VerticalStackLayout Spacing="4">
+                    <controls:SettingsGroup>
                         <Border Style="{StaticResource SettingsCard}">
                             <controls:SettingsItem
                                 x:Name="RemoveQueryParametersSetting"
@@ -46,67 +46,65 @@
                                 Toggled="RemoveQuery_Toggled"/>
                         </Border>
 
-                        <VerticalStackLayout
+                        <Border
                             x:Name="AllowedParamsDetails"
-                            Spacing="4">
-                            <Border Style="{StaticResource SettingsCard}">
-                                <VerticalStackLayout Spacing="0">
-                                    <Grid
-                                        Padding="16,10,8,6">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Label
-                                            Grid.Column="0"
-                                            Text="Allowed parameters"
-                                            Style="{StaticResource SettingsListHeader}"
-                                            VerticalOptions="Center"/>
-                                        <Button
-                                            Grid.Column="1"
-                                            Text="+"
-                                            Style="{StaticResource SettingsIconButton}"
-                                            SemanticProperties.Description="Add allowed query parameter"
-                                            Clicked="AddParamClicked"/>
-                                    </Grid>
+                            Style="{StaticResource SettingsCard}">
+                            <VerticalStackLayout Spacing="0">
+                                <Grid
+                                    Padding="16,10,8,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Label
+                                        Grid.Column="0"
+                                        Text="Allowed parameters"
+                                        Style="{StaticResource SettingsListHeader}"
+                                        VerticalOptions="Center"/>
+                                    <Button
+                                        Grid.Column="1"
+                                        Text="+"
+                                        Style="{StaticResource SettingsIconButton}"
+                                        SemanticProperties.Description="Add allowed query parameter"
+                                        Clicked="AddParamClicked"/>
+                                </Grid>
 
-                                    <VerticalStackLayout
-                                        x:Name="AllowedParamsList"
-                                        Spacing="0">
-                                        <BindableLayout.EmptyView>
-                                            <Label
-                                                Text="No query parameters are kept."
-                                                Style="{StaticResource SettingsEmptyLabel}"/>
-                                        </BindableLayout.EmptyView>
-                                        <BindableLayout.ItemTemplate>
-                                            <DataTemplate>
-                                                <VerticalStackLayout Spacing="0">
-                                                    <BoxView Style="{StaticResource SettingsDivider}"/>
-                                                    <Grid
-                                                        Padding="16,6,8,6">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*"/>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <Label
-                                                            Grid.Column="0"
-                                                            Text="{Binding}"
-                                                            Style="{StaticResource SettingsRowLabel}"/>
-                                                        <Button
-                                                            Grid.Column="1"
-                                                            Text="×"
-                                                            Style="{StaticResource SettingsIconButton}"
-                                                            SemanticProperties.Description="Remove allowed query parameter"
-                                                            Clicked="OnDeleteParamClicked"/>
-                                                    </Grid>
-                                                </VerticalStackLayout>
-                                            </DataTemplate>
-                                        </BindableLayout.ItemTemplate>
-                                    </VerticalStackLayout>
+                                <VerticalStackLayout
+                                    x:Name="AllowedParamsList"
+                                    Spacing="0">
+                                    <BindableLayout.EmptyView>
+                                        <Label
+                                            Text="No query parameters are kept."
+                                            Style="{StaticResource SettingsEmptyLabel}"/>
+                                    </BindableLayout.EmptyView>
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate>
+                                            <VerticalStackLayout Spacing="0">
+                                                <BoxView Style="{StaticResource SettingsDivider}"/>
+                                                <Grid
+                                                    Padding="16,6,8,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Label
+                                                        Grid.Column="0"
+                                                        Text="{Binding}"
+                                                        Style="{StaticResource SettingsRowLabel}"/>
+                                                    <Button
+                                                        Grid.Column="1"
+                                                        Text="×"
+                                                        Style="{StaticResource SettingsIconButton}"
+                                                        SemanticProperties.Description="Remove allowed query parameter"
+                                                        Clicked="OnDeleteParamClicked"/>
+                                                </Grid>
+                                            </VerticalStackLayout>
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
                                 </VerticalStackLayout>
-                            </Border>
-                        </VerticalStackLayout>
-                    </VerticalStackLayout>
+                            </VerticalStackLayout>
+                        </Border>
+                    </controls:SettingsGroup>
                 </VerticalStackLayout>
 
                 <!-- Domain replacements -->
@@ -115,13 +113,89 @@
                         Text="Domain replacements"
                         Style="{StaticResource SettingsSectionHeader}"/>
 
-                    <VerticalStackLayout Spacing="4">
+                    <controls:SettingsGroup>
                         <Border Style="{StaticResource SettingsCard}">
                             <controls:SettingsItem
                                 x:Name="ReplaceLinkHostsSetting"
                                 LabelText="Replace link hosts"
                                 DescriptionText="Perform link host replacements"
                                 Toggled="HostReplacement_Toggled"/>
+                        </Border>
+
+                        <Border
+                            x:Name="WwwHostDetails"
+                            Style="{StaticResource SettingsCard}">
+                            <controls:SettingsItem
+                                x:Name="WwwHostSetting"
+                                LabelText="Auto-match www prefix"
+                                DescriptionText="Don't require separate host entries for www.* subdomains"
+                                Toggled="WwwMatch_Toggled"/>
+                        </Border>
+
+                        <Border
+                            x:Name="HostReplacementCard"
+                            Style="{StaticResource SettingsCard}">
+                            <VerticalStackLayout Spacing="0">
+                                <Grid
+                                    Padding="16,10,8,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Label
+                                        Grid.Column="0"
+                                        Text="Host replacements"
+                                        Style="{StaticResource SettingsListHeader}"
+                                        VerticalOptions="Center"/>
+                                    <Button
+                                        Grid.Column="1"
+                                        Text="+"
+                                        Style="{StaticResource SettingsIconButton}"
+                                        SemanticProperties.Description="Add host replacement"
+                                        Clicked="AddReplacementClicked"/>
+                                </Grid>
+
+                                <VerticalStackLayout
+                                    x:Name="HostReplacementList"
+                                    Spacing="0">
+                                    <BindableLayout.EmptyView>
+                                        <Label
+                                            Text="No host replacements yet."
+                                            Style="{StaticResource SettingsEmptyLabel}"/>
+                                    </BindableLayout.EmptyView>
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate>
+                                            <VerticalStackLayout Spacing="0">
+                                                <BoxView Style="{StaticResource SettingsDivider}"/>
+                                                <Grid
+                                                    Padding="16,6,8,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <VerticalStackLayout
+                                                        Grid.Column="0"
+                                                        Spacing="2"
+                                                        VerticalOptions="Center">
+                                                        <Label
+                                                            Text="{Binding Key}"
+                                                            Style="{StaticResource SettingsRowLabel}"/>
+                                                        <Label
+                                                            Text="{Binding Value, StringFormat='→ {0}'}"
+                                                            Style="{StaticResource SettingsRowValue}"/>
+                                                    </VerticalStackLayout>
+                                                    <Button
+                                                        Grid.Column="1"
+                                                        Text="×"
+                                                        Style="{StaticResource SettingsIconButton}"
+                                                        SemanticProperties.Description="Remove host replacement"
+                                                        Clicked="OnDeleteHostReplacementClicked"/>
+                                                </Grid>
+                                            </VerticalStackLayout>
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
+                                </VerticalStackLayout>
+                            </VerticalStackLayout>
                         </Border>
 
                         <Border Style="{StaticResource SettingsCard}">
@@ -131,83 +205,7 @@
                                 DescriptionText="Rewrites youtube.com/shorts links to standard youtube.com/watch links"
                                 Toggled="DeshortYoutubeLinks_Toggled"/>
                         </Border>
-
-                        <VerticalStackLayout
-                            x:Name="HostReplacementDetails"
-                            Spacing="4">
-                            <Border Style="{StaticResource SettingsCard}">
-                                <controls:SettingsItem
-                                    x:Name="WwwHostSetting"
-                                    LabelText="Auto-match www prefix"
-                                    DescriptionText="Don't require separate host entries for www.* subdomains"
-                                    Toggled="WwwMatch_Toggled"/>
-                            </Border>
-
-                            <Border Style="{StaticResource SettingsCard}">
-                                <VerticalStackLayout Spacing="0">
-                                    <Grid
-                                        Padding="16,10,8,6">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Label
-                                            Grid.Column="0"
-                                            Text="Host replacements"
-                                            Style="{StaticResource SettingsListHeader}"
-                                            VerticalOptions="Center"/>
-                                        <Button
-                                            Grid.Column="1"
-                                            Text="+"
-                                            Style="{StaticResource SettingsIconButton}"
-                                            SemanticProperties.Description="Add host replacement"
-                                            Clicked="AddReplacementClicked"/>
-                                    </Grid>
-
-                                    <VerticalStackLayout
-                                        x:Name="HostReplacementList"
-                                        Spacing="0">
-                                        <BindableLayout.EmptyView>
-                                            <Label
-                                                Text="No host replacements yet."
-                                                Style="{StaticResource SettingsEmptyLabel}"/>
-                                        </BindableLayout.EmptyView>
-                                        <BindableLayout.ItemTemplate>
-                                            <DataTemplate>
-                                                <VerticalStackLayout Spacing="0">
-                                                    <BoxView Style="{StaticResource SettingsDivider}"/>
-                                                    <Grid
-                                                        Padding="16,6,8,6">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*"/>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <VerticalStackLayout
-                                                            Grid.Column="0"
-                                                            Spacing="2"
-                                                            VerticalOptions="Center">
-                                                            <Label
-                                                                Text="{Binding Key}"
-                                                                Style="{StaticResource SettingsRowLabel}"/>
-                                                            <Label
-                                                                Text="{Binding Value, StringFormat='→ {0}'}"
-                                                                Style="{StaticResource SettingsRowValue}"/>
-                                                        </VerticalStackLayout>
-                                                        <Button
-                                                            Grid.Column="1"
-                                                            Text="×"
-                                                            Style="{StaticResource SettingsIconButton}"
-                                                            SemanticProperties.Description="Remove host replacement"
-                                                            Clicked="OnDeleteHostReplacementClicked"/>
-                                                    </Grid>
-                                                </VerticalStackLayout>
-                                            </DataTemplate>
-                                        </BindableLayout.ItemTemplate>
-                                    </VerticalStackLayout>
-                                </VerticalStackLayout>
-                            </Border>
-                        </VerticalStackLayout>
-                    </VerticalStackLayout>
+                    </controls:SettingsGroup>
                 </VerticalStackLayout>
 
                 <!-- Sharing -->
@@ -216,7 +214,7 @@
                         Text="Sharing"
                         Style="{StaticResource SettingsSectionHeader}"/>
 
-                    <VerticalStackLayout Spacing="4">
+                    <controls:SettingsGroup>
                         <Border Style="{StaticResource SettingsCard}">
                             <controls:SettingsItem
                                 x:Name="ShowShareDialogSetting"
@@ -232,7 +230,7 @@
                                 DescriptionText="Automatically copy the laundered link to the clipboard"
                                 Toggled="CopyToClipboard_Toggled"/>
                         </Border>
-                    </VerticalStackLayout>
+                    </controls:SettingsGroup>
                 </VerticalStackLayout>
             </VerticalStackLayout>
         </ScrollView>
