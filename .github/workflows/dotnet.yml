@@ -4,12 +4,19 @@ name: CI
 # automatic GitHub pre-release with the Android APK on every push to main (CD).
 #
 # Build and test are separate jobs: the build job compiles the solution and
-# uploads its output, and the test job downloads that output and runs the
-# tests with --no-build. A compilation failure therefore shows up as a failed
-# Build job, while a test failure shows up as a failed Test job.
+# uploads the test binaries, and the test job runs them directly. A compilation
+# failure therefore shows up as a failed Build job, while a test failure shows
+# up as a failed Test job.
 #
-# The Android job signs its APK with a keystore stored in repository secrets,
-# so every release is signed with the same key and can install over the last.
+# The build job also packages the Android APK, because it already compiles the
+# Android target framework. The Android job only re-signs that APK with the
+# keystore stored in repository secrets, so every release is signed with the
+# same key and can install over the last, without a second restore, workload
+# install and packaging pass.
+#
+# Only Build needs Windows: it compiles the iOS, Mac Catalyst and Windows
+# target frameworks. Test runs prebuilt binaries, and Android only needs a JDK
+# and the Android build-tools, so both run on the cheaper Ubuntu runners.
 
 on:
   push:
@@ -28,9 +35,12 @@ concurrency:
 env:
   DOTNET_VERSION: '11.0.x'
   CONFIGURATION: Release
-  PROJECT: src/LinkLaunderer.App/LinkLaunderer.App.csproj
-  TEST_PROJECT: src/LinkLaunderer.Test/LinkLaunderer.Test.csproj
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
   TEST_RESULTS: TestResults
+  # Every workload the solution's target frameworks need. Tizen is not a
+  # target framework, so maui-tizen is deliberately not installed.
+  MAUI_WORKLOADS: maui-android maui-ios maui-maccatalyst maui-windows
 
 jobs:
   build:
@@ -45,82 +55,97 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
+          # Caches ~/.nuget/packages so the restore below does not have to
+          # download every package on each run.
+          cache: true
+          cache-dependency-path: |
+            global.json
+            src/**/*.csproj
+
+      # Workload packs are large and installing them takes about three minutes
+      # per run without a cache. The key intentionally ignores the project
+      # files, because workloads only change with the target frameworks or the
+      # SDK band; bump the trailing version when editing MAUI_WORKLOADS.
+      - name: Cache MAUI workloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            C:\Program Files\dotnet\packs
+            C:\Program Files\dotnet\metadata
+            C:\Program Files\dotnet\sdk-manifests
+            C:\Program Files\dotnet\template-packs
+            C:\Program Files\dotnet\library-packs
+          key: maui-workloads-${{ runner.os }}-${{ hashFiles('global.json') }}-v1
 
       - name: Install MAUI workloads
-        run: dotnet workload install maui-android maui-tizen maui-ios
-
-      - name: Restore workloads
-        run: dotnet workload restore
+        run: dotnet workload install ${{ env.MAUI_WORKLOADS }}
 
       - name: Restore dependencies
         run: dotnet restore
 
+      # The version is applied here rather than in the Android job so the APK
+      # packaged by this build already carries the version for this run; the
+      # Android job only re-signs it.
       - name: Build
-        run: dotnet build --configuration ${{ env.CONFIGURATION }} --no-restore
+        run: >
+          dotnet build
+          --configuration ${{ env.CONFIGURATION }}
+          --no-restore
+          -p:AndroidPackageFormats=apk
+          -p:ApplicationVersion=${{ github.run_number }}
+          -p:ApplicationDisplayVersion=0.0.1-pre.${{ github.run_number }}
 
-      # Only the projects needed to run the unit tests are uploaded.
-      # upload-artifact stores these relative to their least common ancestor,
-      # which is src/, so the test job must extract the artifact into src/.
-      - name: Upload build artifacts
+      # The test binaries are self-contained: the test project copies every
+      # dependency next to the test app, so the Test job needs no checkout, no
+      # workloads and no NuGet restore to run them.
+      - name: Upload test binaries
         uses: actions/upload-artifact@v7
         with:
-          name: build-output
-          path: |
-            src/LinkLaunderer.Lib/bin/
-            src/LinkLaunderer.Lib/obj/
-            src/LinkLaunderer.Test/bin/
-            src/LinkLaunderer.Test/obj/
+          name: test-bin
+          path: src/LinkLaunderer.Test/bin/${{ env.CONFIGURATION }}/net11.0/
+          if-no-files-found: error
+          retention-days: 1
+
+      # Signed with the runner's throwaway debug key; the Android job replaces
+      # that signature with the persistent release key.
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-apk-raw
+          path: src/LinkLaunderer.App/bin/${{ env.CONFIGURATION }}/net11.0-android/*-Signed.apk
           if-no-files-found: error
           retention-days: 1
 
   test:
     name: Test
     needs: build
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       checks: write
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Install MAUI workloads
-        run: dotnet workload install maui-android maui-tizen maui-ios
-
-      - name: Restore workloads
-        run: dotnet workload restore
-
-      # Restores packages only; --no-build below reuses the build output.
-      - name: Restore dependencies
-        run: dotnet restore ${{ env.TEST_PROJECT }}
-
-      # The artifact root is src/, so extract it there to restore the
-      # repository-relative paths the build produced.
-      - name: Download build artifacts
+      - name: Download test binaries
         uses: actions/download-artifact@v8
         with:
-          name: build-output
-          path: src
+          name: test-bin
+          path: test-bin
 
-      - name: Verify build artifacts
-        shell: pwsh
-        run: |
-          $exe = "src/LinkLaunderer.Test/bin/$env:CONFIGURATION/net11.0/LinkLaunderer.Test.exe"
-          if (-not (Test-Path $exe)) { throw "Build artifact is missing $exe" }
+      - name: Verify test binaries
+        run: test -f test-bin/LinkLaunderer.Test.dll
 
+      # The test app is a Microsoft.Testing.Platform executable built by the
+      # Build job; dotnet exec runs it here without any MSBuild or NuGet work.
       - name: Run unit tests
         run: >
-          dotnet test ${{ env.TEST_PROJECT }}
-          --no-build
-          --configuration ${{ env.CONFIGURATION }}
-          --verbosity normal
-          -- --report-trx --report-trx-filename unit-tests.trx --results-directory ${{ env.TEST_RESULTS }}
+          dotnet exec test-bin/LinkLaunderer.Test.dll
+          --report-trx --report-trx-filename unit-tests.trx
+          --results-directory ${{ env.TEST_RESULTS }}
 
       - name: Publish test report
         uses: dorny/test-reporter@v3
@@ -141,95 +166,72 @@ jobs:
           if-no-files-found: warn
 
   android:
-    name: Build Android APK
+    name: Sign Android APK
     needs: build
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+      - name: Download APK
+        uses: actions/download-artifact@v8
         with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
-
-      - name: Install MAUI workloads
-        run: dotnet workload install maui-android maui-tizen maui-ios
-
-      - name: Restore workloads
-        run: dotnet workload restore
-
-      - name: Restore dependencies
-        run: dotnet restore
+          name: android-apk-raw
+          path: dist/raw
 
       - name: Compute version
         id: version
-        shell: pwsh
-        run: |
-          $build = "${{ github.run_number }}"
-          "display=0.0.1-pre.$build" >> $env:GITHUB_OUTPUT
-          "semver=0.0.1-pre.$build" >> $env:GITHUB_OUTPUT
+        run: echo "semver=0.0.1-pre.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
-      # The signing keystore lives in repository secrets as base64. Every build
-      # is signed with it, so each release can install over the previous one.
-      # A missing or undecodable keystore fails the job instead of falling back
-      # to the runner's throwaway debug key.
-      - name: Decode keystore
-        shell: pwsh
+      # The Build job already compiled and packaged the APK. This step only
+      # replaces the runner's throwaway debug signature with the persistent
+      # release key, so each release can install over the previous one.
+      # A missing secret, keystore, APK or apksigner fails the job instead of
+      # falling back to the debug key.
+      - name: Sign APK
+        shell: bash
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if ('${{ secrets.ANDROID_KEYSTORE }}' -eq '') {
-            throw "ANDROID_KEYSTORE secret is not configured."
-          }
-          echo "${{ secrets.ANDROID_KEYSTORE }}" | Out-File -Encoding ascii -FilePath linklaunderer.keystore.b64
-          certutil -decode linklaunderer.keystore.b64 linklaunderer.keystore
-          if ($LASTEXITCODE -ne 0) { throw "Failed to decode ANDROID_KEYSTORE." }
+          set -euo pipefail
 
-      - name: Build Android APK
-        shell: pwsh
-        run: |
-          if ('${{ secrets.ANDROID_KEY_ALIAS }}' -eq '' -or
-              '${{ secrets.ANDROID_KEY_PASSWORD }}' -eq '' -or
-              '${{ secrets.ANDROID_KEYSTORE_PASSWORD }}' -eq '') {
-            throw "ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD and ANDROID_KEYSTORE_PASSWORD must be configured."
-          }
-          # AndroidKeyStore plus AndroidSigningKeyStore is what makes MSBuild
-          # use the custom key; AndroidSigningStore on its own is ignored.
-          # The path must be absolute, because relative paths resolve against
-          # the project directory rather than the repository root.
-          $publishArgs = @(
-            'publish', $env:PROJECT,
-            '-f', 'net11.0-android',
-            '-c', $env:CONFIGURATION,
-            '-p:AndroidPackageFormats=apk',
-            '-p:ApplicationDisplayVersion=${{ steps.version.outputs.display }}',
-            '-p:ApplicationVersion=${{ github.run_number }}',
-            '-p:AndroidKeyStore=true',
-            "-p:AndroidSigningKeyStore=$env:GITHUB_WORKSPACE\linklaunderer.keystore",
-            '-p:AndroidSigningKeyAlias=${{ secrets.ANDROID_KEY_ALIAS }}',
-            '-p:AndroidSigningKeyPass=${{ secrets.ANDROID_KEY_PASSWORD }}',
-            '-p:AndroidSigningStorePass=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}'
-          )
-          dotnet @publishArgs
-          if ($LASTEXITCODE -ne 0) { throw "Android APK build failed" }
+          for name in ANDROID_KEYSTORE ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_KEYSTORE_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::$name secret is not configured."
+              exit 1
+            fi
+          done
 
-      - name: Collect APK
-        shell: pwsh
-        run: |
-          $apks = Get-ChildItem -Path "src/LinkLaunderer.App/bin/$env:CONFIGURATION/net11.0-android" -Recurse -Filter *.apk |
-            Sort-Object LastWriteTime -Descending
-          $apk = $apks | Where-Object { $_.Name -like '*-Signed.apk' } | Select-Object -First 1
-          if (-not $apk) { throw "No signed .apk package was produced." }
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $dest = "dist/LinkLaunderer_${{ steps.version.outputs.semver }}.apk"
-          Copy-Item $apk.FullName $dest
-          Write-Host "Collected $dest"
+          raw_apk="$(find dist/raw -type f -name '*-Signed.apk' -print -quit)"
+          if [ -z "$raw_apk" ]; then
+            echo "::error::The Build job did not upload a signed .apk."
+            exit 1
+          fi
 
-      - name: Remove keystore
-        if: ${{ always() }}
-        shell: pwsh
-        run: |
-          Remove-Item linklaunderer.keystore, linklaunderer.keystore.b64 -Force -ErrorAction SilentlyContinue
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$sdk_root" ] || [ ! -d "$sdk_root/build-tools" ]; then
+            echo "::error::Android SDK build-tools were not found."
+            exit 1
+          fi
+          apksigner="$(find "$sdk_root/build-tools" -mindepth 2 -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$apksigner" ]; then
+            echo "::error::apksigner was not found in the Android SDK."
+            exit 1
+          fi
+
+          keystore="$RUNNER_TEMP/linklaunderer.keystore"
+          printf '%s' "$ANDROID_KEYSTORE" | base64 --decode > "$keystore"
+
+          apk="dist/LinkLaunderer_${{ steps.version.outputs.semver }}.apk"
+          "$apksigner" sign \
+            --ks "$keystore" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "$apk" \
+            "$raw_apk"
+          "$apksigner" verify --verbose --print-certs "$apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7

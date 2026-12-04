@@ -10,6 +10,18 @@ An app to clean up URLs for sharing.
 | ⛔ | macOS   | Future development |
 | ⛔ | Windows | Future development |
 
+## Continuous integration
+
+| Job | Runner | What it does |
+|:----|:-------|:-------------|
+| Build | Windows | Restores, compiles the solution, packages the Android APK, and uploads the test binaries and APK. |
+| Test | Linux | Runs the prebuilt unit-test binaries. |
+| Sign Android APK | Linux | Re-signs the APK produced by Build with the persistent keystore. |
+| Publish pre-release | Linux | Publishes the signed APK on pushes to `main`. |
+
+Only the Build job needs Windows, because it compiles the iOS, Mac Catalyst and Windows target
+frameworks. Tests and APK signing run on Linux, which is cheaper.
+
 ## Pre-releases
 
 Every push to `main` publishes a GitHub pre-release containing a signed Android APK named
@@ -24,7 +36,9 @@ installs over the previous one.  If you compiled the apk yourself or are using a
 
 ### Signing secrets
 
-The Android job signs with a keystore stored in these repository secrets:
+The Build job compiles and packages the APK. The Android job then re-signs it with a keystore
+stored in these repository secrets, so every release is signed with the same key and can install
+over the previous one:
 
 | Secret | Description |
 |:-------|:------------|
@@ -40,4 +54,4 @@ To create `ANDROID_KEYSTORE`, base64-encode an existing keystore:
 ```
 
 All four secrets are required. The Android job fails when a secret is missing, the keystore can't be decoded, or no signed APK is produced.
-Note that pull requests from forks don't receive secrets, so their Android builds fail too.
+Note that pull requests from forks don't receive secrets, so their Android job fails too.
