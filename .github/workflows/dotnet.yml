@@ -21,6 +21,7 @@ env:
   DOTNET_VERSION: '11.0.x'
   CONFIGURATION: Release
   PROJECT: src/LinkLaunderer.App/LinkLaunderer.App.csproj
+  TEST_PROJECT: src/LinkLaunderer.Test/LinkLaunderer.Test.csproj
 
 jobs:
   build:
@@ -46,10 +47,10 @@ jobs:
         run: dotnet restore
 
       - name: Build
-        run: dotnet build --no-restore --configuration ${{ env.CONFIGURATION }}
+        run: dotnet build --configuration ${{ env.CONFIGURATION }}
 
       - name: Test
-        run: dotnet test --no-build --configuration ${{ env.CONFIGURATION }} --verbosity normal
+        run: dotnet test ${{ env.TEST_PROJECT }} --no-build --configuration ${{ env.CONFIGURATION }} --verbosity normal
 
       - name: Compute version
         id: version
