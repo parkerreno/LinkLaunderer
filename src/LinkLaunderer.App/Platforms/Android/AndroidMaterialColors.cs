@@ -28,8 +28,10 @@ namespace LinkLaunderer
             {
                 resources["PrimaryDark"] = GetColor(themedContext, Resource.Attribute.colorPrimary, 0xFFAC99EA);
                 resources["PrimaryDarkText"] = GetColor(themedContext, Resource.Attribute.colorOnPrimary, 0xFF242424);
-                resources["SecondaryDarkText"] = GetColor(themedContext, Resource.Attribute.colorPrimary, 0xFF9880E5);
                 resources["OffBlack"] = GetColor(themedContext, Resource.Attribute.colorSurface, 0xFF1F1F1F);
+                resources["SurfaceContainerDark"] = GetColor(themedContext, Resource.Attribute.colorSurfaceContainer, 0xFF2B2930);
+                resources["OnSurfaceVariantDark"] = GetColor(themedContext, Resource.Attribute.colorOnSurfaceVariant, 0xFFCAC4D0);
+                resources["OutlineVariantDark"] = GetColor(themedContext, Resource.Attribute.colorOutlineVariant, 0xFF49454F);
             }
             else
             {
@@ -40,6 +42,9 @@ namespace LinkLaunderer
                 resources["MidnightBlue"] = GetColor(themedContext, Resource.Attribute.colorOnSurface, 0xFF190649);
                 resources["Magenta"] = GetColor(themedContext, Resource.Attribute.colorPrimary, 0xFFD600AA);
                 resources["Surface"] = GetColor(themedContext, Resource.Attribute.colorSurface, 0xFFFFFFFF);
+                resources["SurfaceContainer"] = GetColor(themedContext, Resource.Attribute.colorSurfaceContainer, 0xFFF3EDF7);
+                resources["OnSurfaceVariant"] = GetColor(themedContext, Resource.Attribute.colorOnSurfaceVariant, 0xFF49454F);
+                resources["OutlineVariant"] = GetColor(themedContext, Resource.Attribute.colorOutlineVariant, 0xFFCAC4D0);
             }
         }
 

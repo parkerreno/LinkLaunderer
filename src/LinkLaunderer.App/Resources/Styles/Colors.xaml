@@ -14,7 +14,6 @@
     <Color x:Key="PrimaryText">White</Color>
     <Color x:Key="PrimaryDarkText">#242424</Color>
     <Color x:Key="Secondary">#DFD8F7</Color>
-    <Color x:Key="SecondaryDarkText">#9880e5</Color>
     <Color x:Key="Tertiary">#2B0B98</Color>
 
     <Color x:Key="White">White</Color>
@@ -23,6 +22,17 @@
     <Color x:Key="Magenta">#D600AA</Color>
     <Color x:Key="MidnightBlue">#190649</Color>
     <Color x:Key="OffBlack">#1f1f1f</Color>
+
+    <!--
+        Material 3 surface-container and content roles used by the grouped settings cards.
+        Android 12+ replaces these with the device's dynamic palette at runtime.
+    -->
+    <Color x:Key="SurfaceContainer">#F3EDF7</Color>
+    <Color x:Key="SurfaceContainerDark">#2B2930</Color>
+    <Color x:Key="OnSurfaceVariant">#49454F</Color>
+    <Color x:Key="OnSurfaceVariantDark">#CAC4D0</Color>
+    <Color x:Key="OutlineVariant">#CAC4D0</Color>
+    <Color x:Key="OutlineVariantDark">#49454F</Color>
 
     <Color x:Key="Gray100">#E1E1E1</Color>
     <Color x:Key="Gray200">#C8C8C8</Color>
