@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  DOTNET_VERSION: '10.0.x'
+  DOTNET_VERSION: '11.0.x'
   CONFIGURATION: Release
   PROJECT: src/LinkLaunderer.App/LinkLaunderer.App.csproj
 
@@ -63,7 +63,7 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish $env:PROJECT `
-            -f net10.0-android `
+            -f net11.0-android `
             -c $env:CONFIGURATION `
             -p:AndroidPackageFormats=apk `
             -p:ApplicationDisplayVersion=${{ steps.version.outputs.display }} `
@@ -73,7 +73,7 @@ jobs:
       - name: Collect APK
         shell: pwsh
         run: |
-          $apks = Get-ChildItem -Path "src/LinkLaunderer.App/bin/$env:CONFIGURATION/net10.0-android" -Recurse -Filter *.apk |
+          $apks = Get-ChildItem -Path "src/LinkLaunderer.App/bin/$env:CONFIGURATION/net11.0-android" -Recurse -Filter *.apk |
             Sort-Object LastWriteTime -Descending
           $apk = $apks | Where-Object { $_.Name -like '*-Signed.apk' } | Select-Object -First 1
           if (-not $apk) { $apk = $apks | Select-Object -First 1 }
