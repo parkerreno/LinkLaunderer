@@ -25,10 +25,11 @@ frameworks. Tests and APK signing run on Linux, which is cheaper.
 ## Pre-releases
 
 Every push to `main` publishes a GitHub pre-release containing a signed Android APK named
-`LinkLaunderer_<version>.apk`. Install it on a connected device with:
+`LinkLaunderer_<version>.apk`, where `<version>` is `0.0.<build>`. Install it on a connected
+device with:
 
 ```sh
-adb install LinkLaunderer_0.0.1-pre.<build>.apk
+adb install LinkLaunderer_0.0.<build>.apk
 ```
 
 Pre-release APKs are signed with the project's persistent CI keystore, so a newer pre-release

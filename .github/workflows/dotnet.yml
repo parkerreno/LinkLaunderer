@@ -85,7 +85,9 @@ jobs:
 
       # The version is applied here rather than in the Android job so the APK
       # packaged by this build already carries the version for this run; the
-      # Android job only re-signs it.
+      # Android job only re-signs it. 0.0.<run number> is a numeric 3-part
+      # version, so the same values are valid for every target framework
+      # (Windows requires a numeric ApplicationDisplayVersion).
       - name: Build
         run: >
           dotnet build
@@ -93,7 +95,7 @@ jobs:
           --no-restore
           -p:AndroidPackageFormats=apk
           -p:ApplicationVersion=${{ github.run_number }}
-          -p:ApplicationDisplayVersion=0.0.1-pre.${{ github.run_number }}
+          -p:ApplicationDisplayVersion=0.0.${{ github.run_number }}
 
       # The test binaries are self-contained: the test project copies every
       # dependency next to the test app, so the Test job needs no checkout, no
@@ -179,7 +181,7 @@ jobs:
 
       - name: Compute version
         id: version
-        run: echo "semver=0.0.1-pre.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+        run: echo "semver=0.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
       # The Build job already compiled and packaged the APK. This step only
       # replaces the runner's throwaway debug signature with the persistent
@@ -257,7 +259,7 @@ jobs:
 
       - name: Compute version
         id: version
-        run: echo "semver=0.0.1-pre.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+        run: echo "semver=0.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub pre-release
         uses: softprops/action-gh-release@v3
