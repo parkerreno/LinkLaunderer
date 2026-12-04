@@ -55,9 +55,9 @@ jobs:
       - name: Build
         run: dotnet build --configuration ${{ env.CONFIGURATION }} --no-restore
 
-      # Only the projects needed to run the unit tests are uploaded. The
-      # artifact keeps the repository-relative layout so the test job can
-      # unzip it over its checkout.
+      # Only the projects needed to run the unit tests are uploaded.
+      # upload-artifact stores these relative to their least common ancestor,
+      # which is src/, so the test job must extract the artifact into src/.
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -93,14 +93,23 @@ jobs:
       - name: Restore workloads
         run: dotnet workload restore
 
+      # Restores packages only; --no-build below reuses the build output.
+      - name: Restore dependencies
+        run: dotnet restore ${{ env.TEST_PROJECT }}
+
+      # The artifact root is src/, so extract it there to restore the
+      # repository-relative paths the build produced.
       - name: Download build artifacts
         uses: actions/download-artifact@v8
         with:
           name: build-output
+          path: src
 
-      # Restores packages only; --no-build below reuses the downloaded output.
-      - name: Restore dependencies
-        run: dotnet restore ${{ env.TEST_PROJECT }}
+      - name: Verify build artifacts
+        shell: pwsh
+        run: |
+          $exe = "src/LinkLaunderer.Test/bin/$env:CONFIGURATION/net11.0/LinkLaunderer.Test.exe"
+          if (-not (Test-Path $exe)) { throw "Build artifact is missing $exe" }
 
       - name: Run unit tests
         run: >
