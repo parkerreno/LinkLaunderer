@@ -147,5 +147,41 @@ namespace LinkLaunderer.Test
             Assert.AreEqual("www.youtube.com", result.Host, "Host should be youtube.com (redirected location).");
             Assert.AreEqual("https://www.youtube.com/watch?v=5wxF7pAQqdc", result.ToString(), "Output url does not match expected value");
         }
+
+        /// <summary>
+        /// Verifies that a YouTube Shorts link is laundered to a standard watch link when the deshort option is enabled.
+        /// </summary>
+        [TestMethod]
+        [DataRow("https://www.youtube.com/shorts/NXohXsPsfhA")]
+        [DataRow("https://www.youtube.com/shorts/NXohXsPsfhA/")]
+        [DataRow("https://www.youtube.com/shorts/NXohXsPsfhA?feature=share")]
+        public async Task Youtube_ShortsLink_DeshortEnabled(string url)
+        {
+            LinkProcessorOptions options = LinkProcessorOptions.DefaultOptions();
+            options.DeshortYoutubeLinks = true;
+            LinkProcessor processor = new LinkProcessor(options);
+            Uri result = await processor.Process(url);
+
+            Assert.IsNotNull(result);
+            Assert.AreEqual("www.youtube.com", result.Host, "Host should remain unchanged");
+            Assert.AreEqual("https://www.youtube.com/watch?v=NXohXsPsfhA", result.ToString(), "Output url does not match expected value");
+        }
+
+        /// <summary>
+        /// Verifies that a standard YouTube watch link is not modified by the deshort option.
+        /// </summary>
+        [TestMethod]
+        public async Task Youtube_FullLink_DeshortEnabled()
+        {
+            string url = "https://www.youtube.com/watch?v=kN8zXuhOsPA";
+            LinkProcessorOptions options = LinkProcessorOptions.DefaultOptions();
+            options.DeshortYoutubeLinks = true;
+            LinkProcessor processor = new LinkProcessor(options);
+            Uri result = await processor.Process(url);
+
+            Assert.IsNotNull(result);
+            Assert.AreEqual("www.youtube.com", result.Host, "Host should remain unchanged");
+            Assert.AreEqual(url, result.ToString(), "Output url should match input");
+        }
     }
 }

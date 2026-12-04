@@ -17,6 +17,7 @@
             internal const string AllowedParameters = "AllowedParameters";
             internal const string ShowShareDialog = "ShowShareDialog";
             internal const string CopyToClipboard = "CopyToClipboard";
+            internal const string DeshortYoutubeLinks = "DeshortYoutubeLinks";
         }
     }
 }
