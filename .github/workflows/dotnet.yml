@@ -107,19 +107,23 @@ jobs:
           retention-days: 1
 
       # A packaged Windows app is required for the share-target registration.
-      # The solution build above already compiled the Windows target framework,
-      # so this mainly runs the self-contained publish and MSIX packaging pass.
+      # Rebuild is deliberate: packaging a self-contained app changes how the
+      # WinUI framework resources are merged, and an incremental build after
+      # the solution build above leaves a truncated resources.pri that makes
+      # the installed app crash on launch.
       - name: Package Windows MSIX
         run: >
           dotnet build src/LinkLaunderer.App/LinkLaunderer.App.csproj
           --framework net11.0-windows10.0.19041.0
           --configuration ${{ env.CONFIGURATION }}
+          --target Rebuild
           -p:PackageWindowsMSIX=true
           -p:ApplicationVersion=${{ github.run_number }}
           -p:ApplicationDisplayVersion=0.0.${{ github.run_number }}
 
-      # Fail the build if the package does not actually declare the share target.
-      - name: Verify MSIX share target
+      # Fail the build if the package cannot work at runtime: it must declare
+      # the share target and carry the merged WinUI resources.
+      - name: Verify MSIX package
         shell: pwsh
         run: |
           $msix = Get-ChildItem -Path src/LinkLaunderer.App/AppPackages -Recurse -Filter *.msix |
@@ -144,6 +148,22 @@ jobs:
             finally {
               $reader.Dispose()
             }
+
+            $priEntry = $zip.Entries | Where-Object FullName -eq 'resources.pri'
+            if (-not $priEntry) {
+              throw "The MSIX is missing resources.pri."
+            }
+
+            $priStream = $priEntry.Open()
+            $memory = [IO.MemoryStream]::new()
+            try {
+              $priStream.CopyTo($memory)
+              $priText = [Text.Encoding]::ASCII.GetString($memory.ToArray())
+            }
+            finally {
+              $priStream.Dispose()
+              $memory.Dispose()
+            }
           }
           finally {
             $zip.Dispose()
@@ -162,7 +182,13 @@ jobs:
             }
           }
 
-          Write-Host "MSIX declares the Windows share target for $($formats -join ', ')."
+          # The self-contained package must embed the WinUI framework resource
+          # map, otherwise the app crashes while loading XAML at startup.
+          if (-not $priText.Contains('Microsoft.UI.Xaml')) {
+            throw "resources.pri is missing the merged WinUI resources; the packaged app would crash on launch."
+          }
+
+          Write-Host "MSIX declares the Windows share target for $($formats -join ', ') and has merged WinUI resources."
 
       # Signed with Azure Trusted Signing in the Windows job when configured;
       # otherwise published unsigned.

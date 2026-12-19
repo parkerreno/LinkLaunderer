@@ -11,7 +11,36 @@ An app to clean up URLs for sharing.
 | ⚠️ | Windows | Currently in development, working but unstable |
 
 On Windows, LinkLaunderer registers as a share target, so links shared from
-other apps are laundered the same way as on Android.
+other apps are laundered the same way as on Android. The share target only
+exists in the packaged (MSIX) build.
+
+## Building and running
+
+### Windows
+
+A normal build is unpackaged, so the build output can be launched directly:
+
+```powershell
+dotnet build src/LinkLaunderer.App/LinkLaunderer.App.csproj `
+  -f net11.0-windows10.0.19041.0 -c Debug
+.\src\LinkLaunderer.App\bin\Debug\net11.0-windows10.0.19041.0\win-x64\LinkLaunderer.App.exe
+```
+
+To try the share target, build the packaged app, register the loose package
+(Windows Developer Mode, no signing needed), and launch it from the Start menu
+or with its AUMID:
+
+```powershell
+dotnet build src/LinkLaunderer.App/LinkLaunderer.App.csproj `
+  -f net11.0-windows10.0.19041.0 -c Debug -p:WindowsPackageType=MSIX
+Add-AppxPackage -Register `
+  .\src\LinkLaunderer.App\bin\Debug\net11.0-windows10.0.19041.0\win-x64\AppxManifest.xml
+```
+
+`-p:PackageWindowsMSIX=true` produces the distributable self-contained MSIX in
+`src/LinkLaunderer.App/AppPackages`. Use `-t:Rebuild` with it, because an
+incremental build after a normal build can leave a `resources.pri` without the
+merged WinUI resources, and the installed app then crashes on launch.
 
 ## Continuous integration
 

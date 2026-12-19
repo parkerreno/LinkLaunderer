@@ -30,9 +30,10 @@
 		<ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
 		<ApplicationVersion>1</ApplicationVersion>
 
-		<!-- The Windows share target is declared in the package manifest, so Windows builds must be
-		packaged (MSIX) rather than unpackaged. -->
-		<WindowsPackageType>MSIX</WindowsPackageType>
+		<!-- Windows dev builds are unpackaged so the build output can be launched directly.
+		Packaging (and therefore the share-target registration) is opt-in via PackageWindowsMSIX,
+		which switches the app to MSIX. -->
+		<WindowsPackageType Condition="'$(PackageWindowsMSIX)' != 'true'">None</WindowsPackageType>
 		<EnableMsixTooling>true</EnableMsixTooling>
 
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
@@ -86,6 +87,7 @@
 	normal build does not package on every compile. The package is self-contained so it runs on
 	machines without the .NET and Windows App SDK runtimes installed. -->
 	<PropertyGroup Condition="'$(PackageWindowsMSIX)' == 'true'">
+		<WindowsPackageType>MSIX</WindowsPackageType>
 		<GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
 		<UapAppxPackageBuildMode>SideloadOnly</UapAppxPackageBuildMode>
 		<AppxBundle>Never</AppxBundle>
