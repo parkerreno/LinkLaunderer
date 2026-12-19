@@ -71,34 +71,6 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore
 
-      # An MSIX Publisher must exactly match its signing certificate subject,
-      # or SignTool fails with the opaque 0x8007000B error. PR builds can sign
-      # with a test certificate via TRUSTED_SIGNING_PROFILE_PR, so this stamps
-      # the matching publisher first. Without the variable, the publisher
-      # already checked into the manifest is kept.
-      - name: Stamp MSIX publisher
-        shell: pwsh
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_PUBLISHER: ${{ vars.TRUSTED_SIGNING_PUBLISHER_PR }}
-        run: |
-          $publisher = $env:PR_PUBLISHER
-          if ($env:EVENT_NAME -ne 'pull_request' -or [string]::IsNullOrEmpty($publisher)) {
-            Write-Host "Keeping the publisher from Package.appxmanifest."
-          }
-          else {
-            $path = "src/LinkLaunderer.App/Platforms/Windows/Package.appxmanifest"
-            $xml = [IO.File]::ReadAllText($path)
-            $current = [regex]::Match($xml, '<Identity\b[^>]*?\bPublisher="([^"]*)"').Groups[1].Value
-            if ([string]::IsNullOrEmpty($current)) {
-              throw "The package manifest does not declare an Identity Publisher."
-            }
-
-            $updated = $xml.Replace("Publisher=""$current""", "Publisher=""$publisher""")
-            [IO.File]::WriteAllText($path, $updated, [Text.UTF8Encoding]::new($true))
-            Write-Host "Stamped package publisher: $publisher"
-          }
-
       # The version is applied here rather than in the Android job so the APK
       # packaged by this build already carries the version for this run; the
       # Android job only re-signs it. 0.0.<run number> is a numeric 3-part
@@ -361,92 +333,17 @@ jobs:
           Copy-Item $msix.FullName $destination
           Write-Host "Prepared $destination"
 
-      # Read the publisher baked into the package before signing. Azure
-      # Trusted Signing requires it to match the certificate subject exactly;
-      # a mismatch fails with the otherwise opaque 0x8007000B error.
-      - name: Read MSIX publisher
-        id: publisher
-        shell: pwsh
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_PUBLISHER: ${{ vars.TRUSTED_SIGNING_PUBLISHER_PR }}
-        run: |
-          $msix = Get-ChildItem -Path dist -Filter *.msix | Select-Object -First 1
-
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $zip = [IO.Compression.ZipFile]::OpenRead($msix.FullName)
-          try {
-            $entry = $zip.Entries | Where-Object FullName -eq 'AppxManifest.xml'
-            if (-not $entry) {
-              throw "The MSIX is missing AppxManifest.xml."
-            }
-
-            $reader = [IO.StreamReader]::new($entry.Open())
-            try {
-              [xml]$manifest = $reader.ReadToEnd()
-            }
-            finally {
-              $reader.Dispose()
-            }
-          }
-          finally {
-            $zip.Dispose()
-          }
-
-          $publisher = $manifest.Package.Identity.Publisher
-          if ([string]::IsNullOrEmpty($publisher)) {
-            throw "The MSIX manifest does not declare an Identity Publisher."
-          }
-
-          $isPullRequest = $env:EVENT_NAME -eq 'pull_request'
-          $hasPrPublisher = -not [string]::IsNullOrEmpty($env:PR_PUBLISHER)
-          if ($isPullRequest -and $hasPrPublisher -and $publisher -ne $env:PR_PUBLISHER) {
-            throw "The MSIX publisher '$publisher' does not match TRUSTED_SIGNING_PUBLISHER_PR '$($env:PR_PUBLISHER)'."
-          }
-
-          "publisher=$publisher" >> $env:GITHUB_OUTPUT
-          Write-Host "MSIX publisher: $publisher"
-
       # Azure Trusted Signing is optional until its secrets and variables are
       # configured. The presence of AZURE_CLIENT_ID enables it. This mirrors
       # the setup used by parkerreno/BeeperforCommandPalette.
-      #
-      # Pull-request builds use TRUSTED_SIGNING_PROFILE_PR when it is set, so a
-      # test/private-trust certificate can sign PR packages while pushes to main
-      # keep using the release profile. Without it, PRs fall back to the main
-      # profile.
-      - name: Resolve signing configuration
+      - name: Check signing configuration
         id: signcfg
         shell: pwsh
         env:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          MAIN_PROFILE: ${{ vars.TRUSTED_SIGNING_PROFILE }}
-          PR_PROFILE: ${{ vars.TRUSTED_SIGNING_PROFILE_PR }}
-          PR_PUBLISHER: ${{ vars.TRUSTED_SIGNING_PUBLISHER_PR }}
-          MSIX_PUBLISHER: ${{ steps.publisher.outputs.publisher }}
-          EVENT_NAME: ${{ github.event_name }}
         run: |
           $enabled = -not [string]::IsNullOrEmpty($env:AZURE_CLIENT_ID)
-
-          $profile = $env:MAIN_PROFILE
-          if ($env:EVENT_NAME -eq 'pull_request' -and -not [string]::IsNullOrEmpty($env:PR_PROFILE)) {
-            $profile = $env:PR_PROFILE
-          }
-
-          if ($enabled -and [string]::IsNullOrEmpty($profile)) {
-            throw "AZURE_CLIENT_ID is set, but no Trusted Signing certificate profile is configured."
-          }
-
-          $isPullRequest = $env:EVENT_NAME -eq 'pull_request'
-          $usesPrProfile = $isPullRequest -and $profile -ne $env:MAIN_PROFILE
-          $hasPrPublisher = -not [string]::IsNullOrEmpty($env:PR_PUBLISHER)
-          if ($enabled -and $usesPrProfile -and -not $hasPrPublisher) {
-            Write-Host "::warning::TRUSTED_SIGNING_PROFILE_PR is set but TRUSTED_SIGNING_PUBLISHER_PR is not; signing fails unless the PR certificate subject matches '$env:MSIX_PUBLISHER'."
-          }
-
           "enabled=$($enabled.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-          "profile=$profile" >> $env:GITHUB_OUTPUT
-          Write-Host "Signing enabled: $enabled; certificate profile: $profile"
 
       - name: Sign MSIX
         if: steps.signcfg.outputs.enabled == 'true'
@@ -457,30 +354,20 @@ jobs:
           azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
           endpoint: ${{ vars.TRUSTED_SIGNING_ENDPOINT }}
           signing-account-name: ${{ vars.TRUSTED_SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ steps.signcfg.outputs.profile }}
+          certificate-profile-name: ${{ vars.TRUSTED_SIGNING_PROFILE }}
           files-folder: ${{ github.workspace }}\dist
           files-folder-filter: msix
 
       - name: Verify MSIX signature
         if: steps.signcfg.outputs.enabled == 'true'
         shell: pwsh
-        env:
-          MSIX_PUBLISHER: ${{ steps.publisher.outputs.publisher }}
         run: |
           $msix = Get-ChildItem -Path dist -Filter *.msix | Select-Object -First 1
           $signature = Get-AuthenticodeSignature -FilePath $msix.FullName
-          # A private-trust PR certificate is not chained to a trusted root on
-          # the runner, so accept any status that proves the package is signed.
-          if (-not $signature.SignerCertificate -or $signature.Status -in @('NotSigned', 'HashMismatch')) {
+          if ($signature.Status -ne 'Valid') {
             throw "The MSIX signature is not valid: $($signature.Status) - $($signature.StatusMessage)"
           }
-
-          $subject = $signature.SignerCertificate.Subject
-          if ($subject -ne $env:MSIX_PUBLISHER) {
-            throw "The signing certificate subject '$subject' does not match the MSIX publisher '$env:MSIX_PUBLISHER'. Set TRUSTED_SIGNING_PUBLISHER_PR to the PR certificate subject so the Build job stamps the matching publisher."
-          }
-
-          Write-Host "Signed by $subject ($($signature.Status))"
+          Write-Host "Signed by $($signature.SignerCertificate.Subject)"
 
       - name: Note unsigned package
         if: steps.signcfg.outputs.enabled != 'true'

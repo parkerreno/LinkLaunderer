@@ -95,25 +95,11 @@ when these repository secrets and variables are configured:
 | Secret | `AZURE_CLIENT_SECRET` | App registration client secret |
 | Variable | `TRUSTED_SIGNING_ENDPOINT` | Trusted Signing endpoint, such as `https://eus.codesigning.azure.net/` |
 | Variable | `TRUSTED_SIGNING_ACCOUNT` | Trusted Signing account name |
-| Variable | `TRUSTED_SIGNING_PROFILE` | Certificate profile used for pushes to `main`, and for pull requests when `TRUSTED_SIGNING_PROFILE_PR` is not set |
-| Variable | `TRUSTED_SIGNING_PROFILE_PR` | Optional certificate profile used instead for pull-request builds |
-| Variable | `TRUSTED_SIGNING_PUBLISHER_PR` | Optional `Publisher` stamped into PR packages; must be the exact subject of the PR profile's certificate |
+| Variable | `TRUSTED_SIGNING_PROFILE` | Certificate profile name |
 
-Pull-request builds use `TRUSTED_SIGNING_PROFILE_PR` when it is set, so a test or
-private-trust profile can sign PR packages while pushes to `main` keep using the
-release profile. Without it, PR builds fall back to `TRUSTED_SIGNING_PROFILE`.
-
-An MSIX can only be signed by a certificate whose subject exactly matches the
-`Publisher` in its manifest. Because a test profile usually has a different
-subject, the Build job stamps `TRUSTED_SIGNING_PUBLISHER_PR` into the manifest
-for PR builds. For example, if the PR certificate subject is
-`CN=ParkerReno.net(TEST ONLY), O=ParkerReno.net, L=Woodinville, S=Washington, C=US, PostalCode=98077`,
-set `TRUSTED_SIGNING_PUBLISHER_PR` to that entire string. When the variable is
-unset, PR packages keep the checked-in publisher below and signing fails with
-`SignerSign() failed ... 0x8007000B` if the certificate subject differs.
-
-The release certificate subject must match the `Publisher` in
-`src/LinkLaunderer.App/Platforms/Windows/Package.appxmanifest`. The checked-in publisher is
+The certificate subject must match the `Publisher` in
+`src/LinkLaunderer.App/Platforms/Windows/Package.appxmanifest`, otherwise SignTool fails
+with `SignerSign() failed ... 0x8007000B`. The checked-in publisher is
 `CN=ParkerReno.net, O=ParkerReno.net, L=Woodinville, S=Washington, C=US, PostalCode=98077`;
 update both together if the certificate changes.
 
