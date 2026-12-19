@@ -30,8 +30,11 @@
 		<ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
 		<ApplicationVersion>1</ApplicationVersion>
 
-		<!-- To develop, package, and publish an app to the Microsoft Store, see: https://aka.ms/MauiTemplateUnpackaged -->
-		<WindowsPackageType>None</WindowsPackageType>
+		<!-- Windows dev builds are unpackaged so the build output can be launched directly.
+		Packaging (and therefore the share-target registration) is opt-in via PackageWindowsMSIX,
+		which switches the app to MSIX. -->
+		<WindowsPackageType Condition="'$(PackageWindowsMSIX)' != 'true'">None</WindowsPackageType>
+		<EnableMsixTooling>true</EnableMsixTooling>
 
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">17.0</SupportedOSPlatformVersion>
@@ -79,5 +82,19 @@
 	    <Generator>MSBuild:Compile</Generator>
 	  </MauiXaml>
 	</ItemGroup>
+
+	<!-- Used by CI to produce an unsigned MSIX from the already-built output. Left opt-in so a
+	normal build does not package on every compile. The package is self-contained so it runs on
+	machines without the .NET and Windows App SDK runtimes installed. -->
+	<PropertyGroup Condition="'$(PackageWindowsMSIX)' == 'true'">
+		<WindowsPackageType>MSIX</WindowsPackageType>
+		<GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
+		<UapAppxPackageBuildMode>SideloadOnly</UapAppxPackageBuildMode>
+		<AppxBundle>Never</AppxBundle>
+		<AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+		<RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+		<SelfContained>true</SelfContained>
+		<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+	</PropertyGroup>
 
 </Project>

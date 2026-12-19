@@ -1,22 +1,25 @@
 name: CI
 
 # Builds and tests on every push/PR to main (CI), and publishes an
-# automatic GitHub pre-release with the Android APK on every push to main (CD).
+# automatic GitHub pre-release with the Android APK and Windows MSIX on every
+# push to main (CD).
 #
 # Build and test are separate jobs: the build job compiles the solution and
 # uploads the test binaries, and the test job runs them directly. A compilation
 # failure therefore shows up as a failed Build job, while a test failure shows
 # up as a failed Test job.
 #
-# The build job also packages the Android APK, because it already compiles the
-# Android target framework. The Android job only re-signs that APK with the
-# keystore stored in repository secrets, so every release is signed with the
-# same key and can install over the last, without a second restore, workload
+# The build job also packages the Android APK and the Windows MSIX, because it
+# already compiles those target frameworks. The Android job only re-signs the
+# APK with the keystore stored in repository secrets. The Windows job likewise
+# only signs the MSIX, with Azure Trusted Signing when it is configured. This
+# keeps every release signed with the same identity without a second workload
 # install and packaging pass.
 #
-# Only Build needs Windows: it compiles the iOS, Mac Catalyst and Windows
-# target frameworks. Test runs prebuilt binaries, and Android only needs a JDK
-# and the Android build-tools, so both run on the cheaper Ubuntu runners.
+# Only Build and Windows signing need Windows: Build compiles the iOS, Mac
+# Catalyst and Windows target frameworks and packages the MSIX. Test runs
+# prebuilt binaries, and Android only needs a JDK and the Android build-tools,
+# so both run on the cheaper Ubuntu runners.
 
 on:
   push:
@@ -100,6 +103,100 @@ jobs:
         with:
           name: android-apk-raw
           path: src/LinkLaunderer.App/bin/${{ env.CONFIGURATION }}/net11.0-android/*-Signed.apk
+          if-no-files-found: error
+          retention-days: 1
+
+      # A packaged Windows app is required for the share-target registration.
+      # Rebuild is deliberate: packaging a self-contained app changes how the
+      # WinUI framework resources are merged, and an incremental build after
+      # the solution build above leaves a truncated resources.pri that makes
+      # the installed app crash on launch.
+      - name: Package Windows MSIX
+        run: >
+          dotnet build src/LinkLaunderer.App/LinkLaunderer.App.csproj
+          --framework net11.0-windows10.0.19041.0
+          --configuration ${{ env.CONFIGURATION }}
+          --target Rebuild
+          -p:PackageWindowsMSIX=true
+          -p:ApplicationVersion=${{ github.run_number }}
+          -p:ApplicationDisplayVersion=0.0.${{ github.run_number }}
+
+      # Fail the build if the package cannot work at runtime: it must declare
+      # the share target and carry the merged WinUI resources.
+      - name: Verify MSIX package
+        shell: pwsh
+        run: |
+          $msix = Get-ChildItem -Path src/LinkLaunderer.App/AppPackages -Recurse -Filter *.msix |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+          if (-not $msix) {
+            throw "No MSIX package was produced."
+          }
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead($msix.FullName)
+          try {
+            $entry = $zip.Entries | Where-Object FullName -eq 'AppxManifest.xml'
+            if (-not $entry) {
+              throw "The MSIX is missing AppxManifest.xml."
+            }
+
+            $reader = [IO.StreamReader]::new($entry.Open())
+            try {
+              [xml]$manifest = $reader.ReadToEnd()
+            }
+            finally {
+              $reader.Dispose()
+            }
+
+            $priEntry = $zip.Entries | Where-Object FullName -eq 'resources.pri'
+            if (-not $priEntry) {
+              throw "The MSIX is missing resources.pri."
+            }
+
+            $priStream = $priEntry.Open()
+            $memory = [IO.MemoryStream]::new()
+            try {
+              $priStream.CopyTo($memory)
+              $priText = [Text.Encoding]::ASCII.GetString($memory.ToArray())
+            }
+            finally {
+              $priStream.Dispose()
+              $memory.Dispose()
+            }
+          }
+          finally {
+            $zip.Dispose()
+          }
+
+          $extension = $manifest.Package.Applications.Application.Extensions.Extension |
+            Where-Object Category -eq 'windows.shareTarget'
+          if (-not $extension) {
+            throw "The MSIX does not declare a windows.shareTarget extension."
+          }
+
+          $formats = @($extension.ShareTarget.DataFormat)
+          foreach ($required in @('Text', 'WebLink', 'Uri')) {
+            if ($formats -notcontains $required) {
+              throw "The share target is missing the $required data format."
+            }
+          }
+
+          # The self-contained package must embed the WinUI framework resource
+          # map, otherwise the app crashes while loading XAML at startup.
+          if (-not $priText.Contains('Microsoft.UI.Xaml')) {
+            throw "resources.pri is missing the merged WinUI resources; the packaged app would crash on launch."
+          }
+
+          Write-Host "MSIX declares the Windows share target for $($formats -join ', ') and has merged WinUI resources."
+
+      # Signed with Azure Trusted Signing in the Windows job when configured;
+      # otherwise published unsigned.
+      - name: Upload Windows MSIX
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-msix-raw
+          path: src/LinkLaunderer.App/AppPackages/**/*.msix
           if-no-files-found: error
           retention-days: 1
 
@@ -230,9 +327,89 @@ jobs:
           path: dist/*.apk
           if-no-files-found: error
 
+  windows:
+    name: Sign Windows MSIX
+    needs: build
+    runs-on: windows-latest
+
+    steps:
+      - name: Download MSIX
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-msix-raw
+          path: dist/raw
+
+      - name: Compute version
+        id: version
+        shell: pwsh
+        run: |
+          "semver=0.0.${{ github.run_number }}" >> $env:GITHUB_OUTPUT
+
+      - name: Prepare MSIX
+        shell: pwsh
+        run: |
+          $msix = Get-ChildItem -Path dist/raw -Recurse -Filter *.msix |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+          if (-not $msix) {
+            throw "The Build job did not upload an MSIX package."
+          }
+
+          $destination = "dist/LinkLaunderer_${{ steps.version.outputs.semver }}_x64.msix"
+          Copy-Item $msix.FullName $destination
+          Write-Host "Prepared $destination"
+
+      # Azure Trusted Signing is optional until its secrets and variables are
+      # configured. The presence of AZURE_CLIENT_ID enables it. This mirrors
+      # the setup used by parkerreno/BeeperforCommandPalette.
+      - name: Check signing configuration
+        id: signcfg
+        shell: pwsh
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+        run: |
+          $enabled = -not [string]::IsNullOrEmpty($env:AZURE_CLIENT_ID)
+          "enabled=$($enabled.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+      - name: Sign MSIX
+        if: steps.signcfg.outputs.enabled == 'true'
+        uses: Azure/artifact-signing-action@v2
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.TRUSTED_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.TRUSTED_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.TRUSTED_SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\dist
+          files-folder-filter: msix
+
+      - name: Verify MSIX signature
+        if: steps.signcfg.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $msix = Get-ChildItem -Path dist -Filter *.msix | Select-Object -First 1
+          $signature = Get-AuthenticodeSignature -FilePath $msix.FullName
+          if ($signature.Status -ne 'Valid') {
+            throw "The MSIX signature is not valid: $($signature.Status) - $($signature.StatusMessage)"
+          }
+          Write-Host "Signed by $($signature.SignerCertificate.Subject)"
+
+      - name: Note unsigned package
+        if: steps.signcfg.outputs.enabled != 'true'
+        shell: pwsh
+        run: Write-Host "::warning::Azure Trusted Signing is not configured; publishing an unsigned MSIX."
+
+      - name: Upload MSIX artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-msix
+          path: dist/*.msix
+          if-no-files-found: error
+
   prerelease:
     name: Publish pre-release
-    needs: [ test, android ]
+    needs: [ test, android, windows ]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -243,6 +420,12 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: android-apk
+          path: dist
+
+      - name: Download MSIX
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-msix
           path: dist
 
       - name: Compute version
@@ -261,7 +444,10 @@ jobs:
 
             **Packages**
             - `LinkLaunderer_${{ steps.version.outputs.semver }}.apk`
+            - `LinkLaunderer_${{ steps.version.outputs.semver }}_x64.msix`
 
-            > These builds are intended for sideloading and are signed with the project's persistent CI keystore, so they install over earlier pre-releases.
-          files: dist/*.apk
+            > These builds are intended for sideloading. The APK is signed with the project's persistent CI keystore, so it installs over earlier pre-releases. The MSIX is signed with Azure Trusted Signing when it is configured in CI, otherwise it is unsigned.
+          files: |
+            dist/*.apk
+            dist/*.msix
           fail_on_unmatched_files: true
