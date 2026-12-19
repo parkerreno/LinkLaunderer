@@ -398,9 +398,9 @@ jobs:
             throw "The MSIX manifest does not declare an Identity Publisher."
           }
 
-          if ($env:EVENT_NAME -eq 'pull_request'
-              -and -not [string]::IsNullOrEmpty($env:PR_PUBLISHER)
-              -and $publisher -ne $env:PR_PUBLISHER) {
+          $isPullRequest = $env:EVENT_NAME -eq 'pull_request'
+          $hasPrPublisher = -not [string]::IsNullOrEmpty($env:PR_PUBLISHER)
+          if ($isPullRequest -and $hasPrPublisher -and $publisher -ne $env:PR_PUBLISHER) {
             throw "The MSIX publisher '$publisher' does not match TRUSTED_SIGNING_PUBLISHER_PR '$($env:PR_PUBLISHER)'."
           }
 
@@ -437,10 +437,10 @@ jobs:
             throw "AZURE_CLIENT_ID is set, but no Trusted Signing certificate profile is configured."
           }
 
-          if ($enabled
-              -and $env:EVENT_NAME -eq 'pull_request'
-              -and $profile -ne $env:MAIN_PROFILE
-              -and [string]::IsNullOrEmpty($env:PR_PUBLISHER)) {
+          $isPullRequest = $env:EVENT_NAME -eq 'pull_request'
+          $usesPrProfile = $isPullRequest -and $profile -ne $env:MAIN_PROFILE
+          $hasPrPublisher = -not [string]::IsNullOrEmpty($env:PR_PUBLISHER)
+          if ($enabled -and $usesPrProfile -and -not $hasPrPublisher) {
             Write-Host "::warning::TRUSTED_SIGNING_PROFILE_PR is set but TRUSTED_SIGNING_PUBLISHER_PR is not; signing fails unless the PR certificate subject matches '$env:MSIX_PUBLISHER'."
           }
 
